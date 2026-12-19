@@ -13,3 +13,5 @@ Pydantic is already the standard modelling approach in the ingestion layer (`Aca
 ## Consequences
 
 The `Chunk` class lives in the extraction module (`src/extraction/`) and is the sole structured type exposed in its public interface. The schema is expected to evolve progressively as the extraction subsystem matures; Pydantic field definitions are the source of truth for schema evolution across modules.
+
+**Errata 2026-12-19 (ADR-0080):** the extraction does not use `unstructured`. It moved to PyMuPDF (pinned `==1.26.5`) and pytesseract on 2026-07-15 (`2fe0b92`); the decision above stands with those libraries in its place.

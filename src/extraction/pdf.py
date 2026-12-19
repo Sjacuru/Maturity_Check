@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import functools
 import io
 import logging
 from pathlib import Path
 
 import os
 
-import fitz  # pymupdf
+import pymupdf
 import pytesseract
 from PIL import Image
 
@@ -48,13 +49,38 @@ _PAGE_CHUNK_MAX_CHARS = 3000
 # "por+eng" covers mixed-language pages where English legal boilerplate appears.
 _OCR_LANG = "por+eng"
 
+# --- Extraction provenance (ADR-0080) ---
+# Bump on any change to how this module turns a PDF into chunks: the thresholds
+# above, the chunking, the OCR language or resolution, the text flags. Chunks
+# extracted under another version may differ from a fresh extraction of the
+# same PDF, and the stored fingerprint then says so.
+EXTRACTION_RULES_VERSION = "2026-05-30.1"
+
+
+@functools.lru_cache(maxsize=1)
+def extraction_version() -> str:
+    """What produces the chunks: these rules, the PDF library and the OCR engine.
+
+    The library versions matter as much as the code: PyMuPDF 1.28.2 extracts 6 of
+    the 1,001 chunks of SMG-040_101607_2024_2.pdf with different whitespace than
+    1.26.5, which produced the stored case (ADR-0080). Read once per process.
+    """
+    try:
+        tesseract = str(pytesseract.get_tesseract_version())
+    except Exception:  # noqa: BLE001 - the binary is optional until a page needs OCR
+        tesseract = "indisponivel"
+    return (
+        f"rules={EXTRACTION_RULES_VERSION};pymupdf={pymupdf.VersionBind};"
+        f"mupdf={pymupdf.VersionFitz};tesseract={tesseract};ocr_lang={_OCR_LANG}"
+    )
+
 
 def extract_document(path: Path) -> list[Chunk]:
     if not path.exists():
         raise FileNotFoundError(f"Document Artifact not found: {path}")
 
     try:
-        doc = fitz.open(str(path))
+        doc = pymupdf.open(str(path))
     except Exception as exc:
         raise RuntimeError(f"Cannot open '{path.name}': {exc}") from exc
 
@@ -88,7 +114,7 @@ def extract_document(path: Path) -> list[Chunk]:
 
 
 def _extract_page(
-    page: fitz.Page,
+    page: pymupdf.Page,
     filename: str,
     page_number: int,
     page_total: int,
@@ -124,7 +150,7 @@ def _extract_page(
     )
 
 
-def _needs_ocr(page: fitz.Page) -> bool:
+def _needs_ocr(page: pymupdf.Page) -> bool:
     """Return True if this page's content should be recovered via OCR.
 
     Requires both: insufficient content words in the non-margin area, AND
@@ -157,9 +183,9 @@ def _needs_ocr(page: fitz.Page) -> bool:
     return False
 
 
-def _ocr_page(page: fitz.Page) -> str:
+def _ocr_page(page: pymupdf.Page) -> str:
     """Render the page at 2× resolution and run Tesseract OCR."""
-    pix = page.get_pixmap(matrix=fitz.Matrix(2.0, 2.0))
+    pix = page.get_pixmap(matrix=pymupdf.Matrix(2.0, 2.0))
     img = Image.open(io.BytesIO(pix.tobytes("png")))
     return pytesseract.image_to_string(img, lang=_OCR_LANG).strip()
 

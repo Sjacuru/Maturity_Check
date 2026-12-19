@@ -19,7 +19,7 @@ from evaluation import (
 from evaluation._config import get_gate_llm_client, get_llm_client
 from evaluation.llm.llamacpp import LlamaCppBusy, LlamaCppTimeout, LlamaCppUnavailable
 from evaluation.progress import set_reporter
-from extraction import extract_document
+from extraction import extract_document, extraction_version
 from ingestion import get_dependency_store, get_ipmp_store
 from retrieval import (
     deindex,
@@ -376,14 +376,30 @@ def _get_stored_fingerprint(db_path: Path, process_number: str, filename: str) -
         con.close()
 
 
-def _upsert_fingerprint(db_path: Path, process_number: str, filename: str, sha256: str) -> None:
+def _get_stored_extraction_version(db_path: Path, process_number: str, filename: str) -> str | None:
+    con = sqlite3.connect(str(db_path))
+    try:
+        row = con.execute(
+            "SELECT extraction_version FROM document_fingerprints "
+            "WHERE process_number = ? AND filename = ?",
+            (process_number, filename),
+        ).fetchone()
+        return row[0] if row else None
+    finally:
+        con.close()
+
+
+def _upsert_fingerprint(
+    db_path: Path, process_number: str, filename: str, sha256: str,
+    extraction_version: str | None = None,
+) -> None:
     now = datetime.now(timezone.utc).isoformat()
     con = sqlite3.connect(str(db_path))
     try:
         con.execute(
             "INSERT OR REPLACE INTO document_fingerprints "
-            "(process_number, filename, sha256, indexed_at) VALUES (?, ?, ?, ?)",
-            (process_number, filename, sha256, now),
+            "(process_number, filename, sha256, indexed_at, extraction_version) VALUES (?, ?, ?, ?, ?)",
+            (process_number, filename, sha256, now, extraction_version),
         )
         con.commit()
     finally:
@@ -424,6 +440,7 @@ def _process_file(db_path: Path, process_number: str, path: Path) -> str:
 
     if stored == sha256:
         logger.info("Fingerprint match for %s/%s — reusing indexed chunks.", process_number, filename)
+        _warn_on_extraction_drift(db_path, process_number, filename)
         return "reused"
 
     is_replacement = stored is not None
@@ -438,8 +455,33 @@ def _process_file(db_path: Path, process_number: str, path: Path) -> str:
     invalidate_document_index(process_number)
     chunks = extract_document(path)
     index(process_number, chunks)
-    _upsert_fingerprint(db_path, process_number, filename, sha256)
+    _upsert_fingerprint(db_path, process_number, filename, sha256, extraction_version())
     return "replaced" if is_replacement else "new"
+
+
+def _warn_on_extraction_drift(db_path: Path, process_number: str, filename: str) -> None:
+    """Reused chunks were extracted under another extraction version (ADR-0080).
+
+    Only a warning: the chunks are kept, since re-extracting would change what
+    every measurement of the case was made on. A row indexed before the version
+    was recorded (NULL) is unknown, not a drift.
+    """
+    stored = _get_stored_extraction_version(db_path, process_number, filename)
+    if stored is None:
+        logger.info("No extraction version recorded for %s/%s (indexed before ADR-0080).",
+                    process_number, filename)
+        return
+    current = extraction_version()
+    if stored == current:
+        return
+    logger.warning("Extraction version drift for %s/%s: stored %s, current %s.",
+                   process_number, filename, stored, current)
+    progress.emit(
+        process_number, "documentos_disponiveis",
+        f"{filename}: trechos extraídos com outra versão da extração ({stored}); a versão "
+        f"atual é {current}. Os trechos guardados foram mantidos.",
+        "warning",
+    )
 
 
 def _persist_evaluation_result(db_path: Path, result: EvaluationResult) -> None:

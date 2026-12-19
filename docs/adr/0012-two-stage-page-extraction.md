@@ -11,3 +11,5 @@ PPP procurement documents include image-only PDFs (fully scanned), mixed PDFs wh
 ## Consequences
 
 `unstructured[pdf]` must be configured to support both native-text extraction and OCR (Tesseract or equivalent). The `ocr_used` and `source_type` fields in the Chunk metadata model preserve operational provenance for debugging and future OCR quality analysis. OCR adds processing time and an OCR engine dependency to the stack; this is an accepted Phase 1 cost. Page-level failures (both stages fail) are non-fatal: structured log entry, skip page, continue extraction. Fatal errors (file not found, unreadable file, invalid PDF, unrecoverable parser failure) terminate immediately.
+
+**Errata 2026-12-19 (ADR-0080):** the extraction does not use `unstructured`. It moved to PyMuPDF (pinned `==1.26.5`) and pytesseract on 2026-07-15 (`2fe0b92`); the decision above stands with those libraries in its place.

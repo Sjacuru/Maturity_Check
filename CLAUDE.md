@@ -101,9 +101,9 @@ Maturity_Check/
 ├── main.py                  ← runtime entry point: GPU clients → configure → init_db → create_app
 ├── pyproject.toml, pytest.ini
 ├── docs/
-│   ├── adr/                 ← 79 ADRs, next 0080- (0074 genre filter + document index; 0075 IPMP nota;
+│   ├── adr/                 ← 80 ADRs, next 0081- (0074 genre filter + document index; 0075 IPMP nota;
 │   │                          0076 "não aplicável" for 45/46; 0077 narrative sections; 0078 re-evaluation
-│   │                          after gate overrides; 0079 the idea of the document)
+│   │                          after gate overrides; 0079 the idea of the document; 0080 extraction provenance + PyMuPDF pin)
 │   ├── dan/                 ← 2 Deferred Architecture Notes, both closed; next 0003-
 │   ├── prd/                 ← PRDs of Modules 1–7
 │   ├── prompts/             ← 01 grill-me, 02 to-PRD, 03 to-issues, 04 profile synthesis (no document),
@@ -122,7 +122,7 @@ Maturity_Check/
 │   └── assessment/          ← Module 5: AssessmentService, maturity (ADR-0075), re-evaluation (ADR-0078),
 │                              FastAPI app with 10 routes
 ├── frontend/                ← Module 7: Vue 3, built to frontend/dist and served by FastAPI
-├── tests/                   ← 45 test files; 1097 fast tests (`pytest -m "not slow"`)
+├── tests/                   ← 45 test files; 1106 fast tests (`pytest -m "not slow"`)
 ├── scripts/
 │   ├── diagnostics/         ← reproducibility.py (the battery harness) and the measurement scripts;
 │   │                          candidates_*.py are in-memory patches for --candidates/--apply
@@ -248,7 +248,9 @@ will supply. The full record is in `HISTORICO.md`; the 87th pass (2026-11-15) is
 ## Environment
 
 - `python` on PATH is the base Anaconda (3.13); it ran cycles 17 and 18. The conda env `rel_voto` (Python 3.11)
-  has the same sentence-transformers (5.4.1) and LanceDB (0.30.2) versions
+  has the same sentence-transformers (5.4.1) and LanceDB (0.30.2) versions, and since 2026-12-19 the same
+  PyMuPDF 1.26.5 (MuPDF 1.26.10): the base was moved down from 1.28.2, which does not reproduce 6 stored chunks
+  (ADR-0080). Do not upgrade PyMuPDF outside a measured extraction step.
 - Install: `SETUPTOOLS_USE_DISTUTILS=stdlib pip install -e .`; fast tests: `pytest -m "not slow"`; all tests
   (OCR) need `TESSERACT_CMD`
 - `pip-system-certs` required for HuggingFace downloads through corporate proxy
@@ -268,7 +270,7 @@ will supply. The full record is in `HISTORICO.md`; the 87th pass (2026-11-15) is
 | Web framework | FastAPI + uvicorn |
 | Structured DB | SQLite (WAL + FTS5 for BM25) |
 | Vector DB | LanceDB (co-equal with BM25, always-on, fused via per-product RRF — ADR-0049) |
-| PDF extraction | `unstructured[pdf]` (layout-aware, OCR) |
+| PDF extraction | PyMuPDF `==1.26.5` (native text) + pytesseract (OCR); version recorded with each fingerprint (ADR-0080) |
 | Embeddings | sentence-transformers (local CPU, fixed model, offline flags — co-equal vector lane, not a fallback) |
 | LLM evaluation | **Owner's GPU server only** — `189.60.217.20`, server port 8083 reached through an SSH tunnel on 443 (`LLAMACPP_BASE_URL=http://127.0.0.1:18083`; never 8080), RTX 5070 Ti 16 GB, `gpt-oss-20b-F16.gguf` served by `llama-server.exe` (llama.cpp b8198), scorer + gate, temperature 0, grammar-constrained JSON (ADR-0053, ADR-0059). No fallback: the Groq/Ollama clients were deleted on 2026-11-15. Bring-up/stop procedure and credentials: `.secrets/llm_server_access.md` (gitignored). Server-control scripts: `scratchpad/servidor/` (gitignored), run only through `ssh_ps_file.py` (a `.ps1` copied and run with `-File`, never encoded). |
 | Frontend | Vue.js 3 (Phase 2) |

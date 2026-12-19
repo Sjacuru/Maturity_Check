@@ -9,7 +9,7 @@ dependencies = [
   "uvicorn>=0.29",
   "python-multipart>=0.0.9",
   "python-dotenv>=1.0",
-  "pymupdf>=1.24",
+  "pymupdf==1.26.5",  # ADR-0080: the version that reproduces the stored chunks
   "pytesseract>=0.3.10",
   "pillow>=10.0",
   "numpy>=1.26",

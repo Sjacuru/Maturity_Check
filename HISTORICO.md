@@ -11,6 +11,13 @@ scratchpad de sessões antigas e na maior parte não existem mais.
 
 ---
 
+**Session 2026-12-19 (97th pass): second architecture review (Module 2, extraction), and its candidate 1: extraction provenance (ADR-0080).**
+
+- The user: *"Rode a skill de novo com foco no Módulo 2"*, then *"Execute o candidato 1 com pymupdf 1.26.5"*. Review report (5 candidates) in the OS temp dir, outside the repo. Found and verified: the stored chunks re-extract identically only under PyMuPDF 1.26.5 (`rel_voto`); the base `python` had 1.28.2 and gave 6 of 1,001 chunks of `_2.pdf` different whitespace (pp. 134, 477, 479, 480, 591, 767); the fingerprint is stored even when pages fail (`pdf.py:72-83` only logs).
+- Environment change: base Anaconda `pip install pymupdf==1.26.5` (was 1.28.2; reversible). After it, the `python` on PATH re-extracts all 1,429 stored chunks with 0 differences in every field, the 6 OCR chunks included.
+- Code (ADR-0080): `pyproject.toml` pins `pymupdf==1.26.5`; `extraction.extraction_version()` (rules + PyMuPDF + MuPDF + Tesseract + OCR language); `document_fingerprints.extraction_version` (nullable column, migration in `init_db`; old rows stay NULL, never stamped); a reused file with a different recorded version raises a progress warning and keeps its chunks; `NOISE_RULES_VERSION` tied to the genre index by a test (`GENRE_RULES_VERSION` unchanged, no index rebuild); `import pymupdf` instead of `fitz`. Errata notes on ADR-0012, ADR-0013, DAN-0001 and the Module 2 PRD (`unstructured` was replaced on 2026-07-15, `2fe0b92`).
+- Proof: `tests/test_extraction_provenance.py`, 9 tests (pin, IPMP golden: 238 chunks, same sha on Python 3.11 and 3.13; version format; noise/genre tie; migration; version stored; drift warning without re-extraction); 1106 fast tests, 12 slow OCR tests pass. On a copy of `app.db`: migration adds the column, 6 rows NULL, the three SMG-040 PDFs `reused` with no warning. Real `app.db` sha256 unchanged (it gets the column on the next app start). No GPU. Not committed.
+
 **Session 2026-12-19 (96th pass): candidate 6 of the architecture review, minimal version: one near-duplicate rule.**
 
 - The user: *"Execute a versão mínima do candidato 6 e corrija o comentário"*. In `src/evaluation/evidence_selection.py`, `_dedup_norm` and `_is_near_duplicate` now hold the rule the pre-gate prefilter (noise-stripped, 0.92), `_dedup_semantic` and `_dedup_semantic_per_product` (0.70) each wrote out; each keeps its own input, threshold and logging. The comment in `_dedup_semantic_per_product` no longer says "Original order preserved": the unattributed chunks come first, then the attributed ones, each group in its original order (comment only; behaviour unchanged).

@@ -15,6 +15,13 @@ import re
 # Lives in extraction since 2026-10-13 (ADR-0074): the genre classifier in
 # retrieval reads the same cleaned text the gate reads, and retrieval cannot
 # import from evaluation. evaluation.evidence_selection re-exports it.
+#
+# Bump NOISE_RULES_VERSION on any change to the rules below. The genre index
+# reads the stripped text, so retrieval.genre.index records the noise version it
+# was built for and a test fails until GENRE_RULES_VERSION is bumped with it.
+# 2026-10-16.1: the signature stamps the stripper used to let through.
+NOISE_RULES_VERSION = "2026-10-16.1"
+
 _HEADER_RE = re.compile(
     r"PREFEITURA DA CIDADE DO RIO DE JANEIRO\s*\n"
     r"Secretaria Municipal de Coordena[cç][aã]o Governamental\s*\n"

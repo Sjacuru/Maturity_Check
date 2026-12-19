@@ -102,3 +102,5 @@ Events that should prompt revisiting this DAN and possibly creating a new ADR.
 - Module 6 (vector fallback) design begins — may require semantically coherent sub-page chunks
 - OCR quality is so poor on a specific document type that a new extraction strategy is warranted for that type
 - Heading-aware BM25 boosting is considered — requires structural chunk metadata not produced by Phase 1 extraction
+
+**Errata 2026-12-19 (ADR-0080):** the extraction does not use `unstructured`. It moved to PyMuPDF (pinned `==1.26.5`) and pytesseract on 2026-07-15 (`2fe0b92`); the decision above stands with those libraries in its place.

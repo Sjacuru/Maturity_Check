@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS document_fingerprints (
     filename        TEXT NOT NULL,
     sha256          TEXT NOT NULL,
     indexed_at      TEXT NOT NULL,
+    extraction_version TEXT,
     PRIMARY KEY (process_number, filename)
 );
 """
@@ -63,8 +64,19 @@ def init_db(db_path: str | Path) -> None:
         con.execute(_CREATE_DOCUMENT_FINGERPRINTS)
         con.commit()
         _migrate_review_outcomes(con)
+        _migrate_document_fingerprints(con)
     finally:
         con.close()
+
+
+def _migrate_document_fingerprints(con: sqlite3.Connection) -> None:
+    """A database created before ADR-0080 has no extraction_version column.
+    It is added empty: rows indexed before it stay NULL ("unknown"), never
+    stamped with today's version, which may not be the one that produced them."""
+    columns = {row[1] for row in con.execute("PRAGMA table_info(document_fingerprints)")}
+    if "extraction_version" not in columns:
+        con.execute("ALTER TABLE document_fingerprints ADD COLUMN extraction_version TEXT")
+        con.commit()
 
 
 def _migrate_review_outcomes(con: sqlite3.Connection) -> None:

@@ -224,3 +224,5 @@ Document Artifacts live at `data/cases/{process_number}/{filename}`. The extract
   3. `list[Chunk]` may be empty if all pages fail non-fatally — downstream must handle this case.
   4. `(filename, page_number, chunk_index)` is the stable identity of a Chunk within a Document Artifact extraction run.
   5. `ocr_used` and `source_type` are authoritative for OCR provenance — downstream must not infer these from text content.
+
+**Errata 2026-12-19 (ADR-0080):** the extraction does not use `unstructured`. It moved to PyMuPDF (pinned `==1.26.5`) and pytesseract on 2026-07-15 (`2fe0b92`); the decision above stands with those libraries in its place.

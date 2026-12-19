@@ -36,6 +36,12 @@ from retrieval.schema.ddl import create_genre_tables
 # documents (ADR-0077).
 GENRE_RULES_VERSION = "2026-10-19.1"
 
+# The extraction.noise rules this version was built against. A change of
+# NOISE_RULES_VERSION without a bump of GENRE_RULES_VERSION (and of this value)
+# fails tests/test_extraction_provenance.py, so the index cannot silently
+# keep genres read through an older stripper (ADR-0080).
+NOISE_RULES_VERSION_BUILT_FOR = "2026-10-16.1"
+
 
 @dataclass(frozen=True)
 class DocumentSegment:
