@@ -11,6 +11,14 @@ scratchpad de sessões antigas e na maior parte não existem mais.
 
 ---
 
+**Session 2026-12-19 (93rd pass): candidate 1 of the architecture review, the route choice moves into retrieval.**
+
+- The user: *"Mova a orquestração para o retrieval, pode executar o candidato 1"*. Shape decided by the fable consult (option A): retrieval cannot import evaluation, so retrieval takes the route choice only.
+- New `retrieval.retrieve_cascade_for_acao(acao_id, process_number, *, focal_filter) -> CascadeResult` (`src/retrieval/query/cascade.py`): Step A/B, the injected focal genre filter, then Step C candidates. `assessment.service._retrieve_and_select` keeps its name, signature, the gate (`select_evidence`) and the progress messages; the harness and the 12 diagnostic scripts are unchanged. `retrieve_for_acao` stays intact (decision of 2026-11-15), docstring marks it legacy.
+- One visible difference: the messages "sem documento focal" and "texto de instrumento" now come out after the hybrid search, not before it (still before the gate).
+- Proof: `tests/test_retrieve_and_select_routes.py`, 6 characterization tests written and green BEFORE the change (call order, calls not made, identity of what is handed on, returned triple, progress events), plus 5 direct tests; 784 fast tests. On a copy of `data/app.db`, old and new routes compared for the 46 Ações of the stored case: 0 differences, all 46 on the hybrid route (the focal route is covered by the unit tests only); the real `app.db` sha256 unchanged. No GPU.
+- CONTEXT.md: read-path entry, rio_hints no longer "stays", the gate is evaluation's. Not committed.
+
 **Session 2026-12-19 (92nd pass): direct test for `extraction/noise.py`.** `tests/test_extraction_noise.py`, 21 tests: header (with ligature variants), signature stamp (3 forms, cut stamp, tail, url line), version tag, watermark run, idempotence, and the cases that must stay (a clause about signing, a short run of letters). 773 fast tests. No source change; not committed.
 
 **Session 2026-12-19 (91st pass): architecture review (skill improve-codebase-architecture, `Otimizar_codigo/`); three mechanical changes.**

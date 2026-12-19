@@ -25,10 +25,9 @@ from retrieval import (
     index,
     invalidate_document_index,
     invalidate_vector_index,
-    retrieve_hybrid_candidates_for_acao,
+    retrieve_cascade_for_acao,
 )
 from retrieval.interfaces.contracts import RetrievedChunk
-from retrieval.query.document import retrieve_document_focused
 
 from assessment import progress
 from assessment._config import get_db_path
@@ -321,36 +320,37 @@ def _retrieve_and_select(
 
     Both routes pass the genre filter (ADR-0074): the focal document through
     filter_focal_document(), the per-product candidates inside select_evidence().
+
+    The route choice is retrieval's (retrieve_cascade_for_acao); this function
+    keeps the gate (evaluation) and the progress messages (assessment), and its
+    name and signature, which the diagnostics harness and tests use.
     """
     progress.emit(
         process_number, "recuperando_evidencias",
         f"Ação {acao_id}: buscando documento focal reconhecido...",
     )
-    doc_result = retrieve_document_focused(acao_id, process_number)
-    if doc_result is not None:
-        # ADR-0074: a focal document passes the genre filter too; when only
-        # the per-product route can filter it, it falls through to that route.
-        doc_result = filter_focal_document(acao_id, process_number, doc_result)
-        if doc_result is None:
-            progress.emit(
-                process_number, "selecionando_rota",
-                f"Ação {acao_id}: documento focal é texto de instrumento — seguindo pela "
-                "busca BM25 + vetorial com gate.",
-            )
-    if doc_result is not None:
+    # filter_focal_document is passed by name here, not bound at import, so a
+    # patch of assessment.service.filter_focal_document still takes effect.
+    route = retrieve_cascade_for_acao(acao_id, process_number, focal_filter=filter_focal_document)
+    if route.focal_discarded:
+        progress.emit(
+            process_number, "selecionando_rota",
+            f"Ação {acao_id}: documento focal é texto de instrumento — seguindo pela "
+            "busca BM25 + vetorial com gate.",
+        )
+    if route.focal_chunks is not None:
         progress.emit(
             process_number, "selecionando_rota",
             f"Ação {acao_id}: documento focal encontrado — usando correspondência "
             "direta (sem gate de relevância).",
         )
-        return doc_result, [], []
+        return route.focal_chunks, [], []
 
     progress.emit(
         process_number, "selecionando_rota",
         f"Ação {acao_id}: sem documento focal — usando busca BM25 + vetorial com gate.",
     )
-    candidates = retrieve_hybrid_candidates_for_acao(acao_id, process_number)
-    selection = select_evidence(acao_id, process_number, candidates)
+    selection = select_evidence(acao_id, process_number, route.candidates)
     return selection.accepted, selection.rejected, selection.product_reports
 
 

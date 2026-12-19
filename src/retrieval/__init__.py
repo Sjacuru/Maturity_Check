@@ -9,7 +9,7 @@ from retrieval.genre import (
 )
 from retrieval.interfaces.contracts import RetrievedChunk
 from retrieval.indexing.writer import index
-from retrieval.query.cascade import retrieve_for_acao
+from retrieval.query.cascade import CascadeResult, retrieve_cascade_for_acao, retrieve_for_acao
 from retrieval.query.hybrid import retrieve_hybrid_candidates_for_acao
 from retrieval.query.neighbors import fetch_neighbor_chunks
 from retrieval.query.vector import invalidate_vector_index
@@ -18,6 +18,8 @@ __all__ = [
     "configure",
     "index",
     "retrieve_for_acao",
+    "retrieve_cascade_for_acao",
+    "CascadeResult",
     "retrieve_hybrid_candidates_for_acao",
     "fetch_neighbor_chunks",
     "RetrievedChunk",
