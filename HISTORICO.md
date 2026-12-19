@@ -11,6 +11,39 @@ scratchpad de sessões antigas e na maior parte não existem mais.
 
 ---
 
+**Session 2026-12-19 (91st pass): architecture review (skill improve-codebase-architecture, `Otimizar_codigo/`); three mechanical changes.**
+
+- Review: six candidates, report in the OS temp dir (outside the repo). The fable consult chose the order; the thread-pool branch is not dead code (ADR-0065), so it stays.
+- The user confirmed that `rio_hints` is outside the production path since `2d2304c` (2026-06-23): ADR-0050 amendment and CLAUDE.md Decision 5 corrected. No behaviour change; the lane is not re-enabled.
+- Candidate 2: `_EVIDENCE_BUDGET_CHARS` now derives from `evaluator._MAX_EVIDENCE_CHARS` (same 70,000); equality test added (752 fast tests).
+- Candidate 3: CONTEXT.md, Evaluation module, no longer claims it has no knowledge of retrieval/SQLite.
+- Left out: genre predicate (needs a decision under the harness flags), SQL repository, splitting `evidence_selection.py`. Nothing committed.
+
+**Session 2026-12-04 (90th pass): workstation diagnosis of a black console window that keeps opening. Read-only; nothing changed.**
+
+- **The user's message (verbatim):** *"Faça um diagnostico dessa maquina e verifique se alguma tela do DOS ou PS, pois uma tela preta sem identificação está sendo insistentemente aberta na tela do computador"*
+- Read-only scripts in the session scratchpad (`diag_janelas.ps1`, `vigia_janelas.ps1`): console processes with their parent chains, visible console windows, scheduled tasks with repetition, Run keys and Startup folders, and a 2-minute watch of new processes.
+  - One visible untitled console: `cmd.exe` PID 14240, started by Explorer on 02/12 00:23, idle, no children. Windows Terminal PID 31416 (`-Embedding`, since 25/11) titled `cmd.exe`.
+  - Six Claude Code sessions open in VS Code; 25 console hosts created in the last hour.
+  - Main suspect: the `CAPACITACAO` project's PreToolUse hook (`Edit|Write|NotebookEdit|Bash|PowerShell`) runs `powershell.exe -File .claude/hooks/bloquear-rep-den.ps1` directly from `claude.exe`, and the watch saw it get its own console host. It runs before every tool call of that session. Not confirmed visually; the 400 ms watch saw no window.
+  - Nothing unusual among the scheduled tasks (Adobe, OneDrive, Firefox, SoftLanding) or the Run keys (OneDrive, Power Automate, Teams, Acrobat, Edge, Boxoft Tools, SafeNet, Realtek, ePass2003). Default terminal: "let Windows decide".
+- **Fix, on the user's request** (*"Pode corrigir o hook do CAPACITACAO com -WindowStyle Hidden"*): `-WindowStyle Hidden` added before `-File` in the hook args of `CAPACITACAO/.claude/settings.json`. JSON valid; with the new args the hook script lets an edit outside `REP_DEN` through (exit 0) and blocks one inside it and a command naming it (exit 2). The console can still flash for a moment; a bash hook would remove it entirely.
+- **Closing `cmd` 14240, on the user's request:** before closing, PID 14240 no longer existed (closed outside the session); no console window was visible on the workstation. Nothing was killed.
+
+---
+
+**Session 2026-12-03 (89th pass): GPU server status, read-only. Nothing started.**
+
+- **The user's message (verbatim):** *"VErifica o status do servidor LLM, por favor."*
+- **Run** (21:49 server time, `ssh_ps_file.py` with `gpu_livre.ps1`, `estado_llama.ps1`, `tarefas_8083.ps1`, `diag_ci_8083.ps1`, all read-only):
+  - Server rebooted at 03/12 06:32; no user session open. `gpu_livre.ps1` read **LIVRE** (1 %, 176 of 16303 MiB).
+  - Model off: no llama-server, task `PDFExtractor_GPTOSS_8083` Ready, port 8083 closed. Its last run was 25/11 19:41:34, result 0x41306 (stopped by hand), so it did start after the 88th pass.
+  - **Smart App Control is off** (`VerifiedAndReputablePolicyState=0`, user-mode code integrity 0) and no llama/ggml block in the last 3 days.
+  - Other project: `IA_ZAP_GPTOSS_8083` last ran 29/11 08:47 (stopped by hand); `IA_ZAP_Bot` ran 02/12 22:47 (result 0). OCR 8082 untouched since 16/11.
+  - Workstation: no tunnel on local 18083; one interactive ssh session to the server (PID 26596, from 21:38, not started by this session) was left alone.
+
+---
+
 **Session 2026-11-24/25 (88th pass): GPU server check, games closed, the model blocked by Smart App Control, history rewritten without the egress IPs and pushed.**
 
 - **The user's message:** *"Faça um teste no servidor GPU. Verifique se ele está ligado e livre para uso ou se existe alguém ocupando seu processamento no momento."*

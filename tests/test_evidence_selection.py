@@ -1534,3 +1534,10 @@ def test_a_neighbour_that_is_only_noise_is_not_gated(monkeypatch):
 
     assert len(stub.calls) == 1                       # only the anchor was asked
     assert [c.chunk_index for c in result.accepted] == [0]
+
+
+def test_evidence_budget_is_one_value_in_selection_and_evaluator():
+    """The two ceilings must not diverge (they once did: evaluator 70,000, selection never reached)."""
+    import evaluation.evaluator as ev
+
+    assert es._EVIDENCE_BUDGET_CHARS == ev._MAX_EVIDENCE_CHARS

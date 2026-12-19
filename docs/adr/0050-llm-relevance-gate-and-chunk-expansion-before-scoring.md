@@ -98,3 +98,7 @@ Pulled directly from HuggingFace (`hf.co/LiquidAI/LFM2.5-350M-GGUF`, 354M params
 - **No programmatic verification of deletion-only compliance** — rejected: would silently trust LLM instruction-following with no fallback, risking corrupted evidence text reaching the auditor.
 - **Run the gate on the same provider as final scoring (Groq)** — rejected: Groq's account-level 12,000 TPM rate limit (discovered during ADR-0019's amendment) cannot absorb the gate's call volume without serializing requests across multiple minutes per assessment.
 - **Drop rio_hints once the gate exists** — rejected: removes a retrieval signal that has caught real matches in past diagnostic runs, for no benefit (rio_hints isn't competing with product-gated chunks for the same role).
+
+## Amendment 2026-12-19: rio_hints is not in the production path
+
+The `rio_hints` lane described above exists only in `retrieve_hybrid_for_acao` (`src/retrieval/query/hybrid.py`), which only tests call. `AssessmentService._retrieve_and_select` has not included it since commit `2d2304c` (2026-06-23), and every measured cycle (C1–C18) ran without it. No decision recorded the removal; the owner confirmed this state on 2026-12-19. The "Drop rio_hints" rejection above reflected the design intent, not the production behaviour. Re-enabling the lane would change behaviour and needs a measurement cycle. The substituted functions stay in the code (owner, 2026-11-15).

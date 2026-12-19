@@ -42,7 +42,7 @@ human-validated — the system surfaces evidence, the auditor confirms scores.
    (C) BM25 and vector fused via per-product Reciprocal Rank Fusion (RRF,
    k=60) — vector is **co-equal and always-on**, not a fallback, since
    ADR-0049 (superseded ADR-0033's "vector only on zero lexical results").
-   `rio_hints` stays a BM25-only lane. Regex additive search (former Step D)
+   `rio_hints` (BM25-only lane) is NOT in the production path since 2026-06-23 (commit `2d2304c`); the owner confirmed this on 2026-12-19 (ADR-0050 amendment). It survives only in `retrieve_hybrid_for_acao`, kept by the owner's decision of 2026-11-15. Regex additive search (former Step D)
    was removed entirely (ADR-0052).
 6. **LLM: temperature=0, fixed prompt per action.** IPMP criteria + scored
    examples embedded in prompt. Human auditor validates every score.
@@ -122,7 +122,7 @@ Maturity_Check/
 │   └── assessment/          ← Module 5: AssessmentService, maturity (ADR-0075), re-evaluation (ADR-0078),
 │                              FastAPI app with 10 routes
 ├── frontend/                ← Module 7: Vue 3, built to frontend/dist and served by FastAPI
-├── tests/                   ← 45 test files; 751 fast tests (`pytest -m "not slow"`)
+├── tests/                   ← 45 test files; 752 fast tests (`pytest -m "not slow"`)
 ├── scripts/
 │   ├── diagnostics/         ← reproducibility.py (the battery harness) and the measurement scripts;
 │   │                          candidates_*.py are in-memory patches for --candidates/--apply
@@ -187,7 +187,7 @@ will supply. The full record is in `HISTORICO.md`; the 87th pass (2026-11-15) is
 **Repository:** `main` is pushed to `origin/main` up to `2f5f2e6` (2026-11-25); later record edits of the 88th pass are uncommitted. The 24 commits from `e5e5fa1` on (now `e5898c4`) were rewritten before the push to drop two network addresses; `HISTORICO.md`, 88th pass, has the old to new hash map.
 
 **Open for the user:**
-- **The model does not start on the GPU server (since 2026-11-25).** Smart App Control is in enforcement there and blocks the unsigned `llama-server.exe` (task result 0x800711C7, CodeIntegrity events 3033/3077/3118). Turning it off on the server is the user's decision; Windows cannot turn it back on without a reset. `HISTORICO.md`, 88th pass.
+- **GPU server, 2026-12-03:** Smart App Control is now off there (state 0, user-mode code integrity off, no block since). The model is off: the 8083 task last ran on 2026-11-25 19:41 and was stopped. Start it with the usual sequence when needed. `HISTORICO.md`, 88th and 89th passes.
 - Revoke the Groq key in the Groq console. Its line was removed from `.env` on 2026-11-15 without reading the value. `GROQ_SSL_VERIFY` stays there, read by nothing.
 - The C17 caveats: 41a reads the pre-publication justification; the 27a scorer names cost categories that no passage carries.
 - **Next phase: improve PDF extraction (Module 2)**, before the second case document. The user will say when it starts (2026-11-15); do not start it before then.

@@ -15,6 +15,7 @@ from retrieval.genre import INSTRUMENT
 from retrieval.interfaces.contracts import RetrievedChunk
 
 from evaluation._config import get_gate_ledger, get_gate_llm_client
+from evaluation.evaluator import _MAX_EVIDENCE_CHARS
 from evaluation.interfaces.contracts import ProductGateReport, RejectedChunk
 from evaluation.llm.llamacpp import LlamaCppTruncated
 from evaluation.parsing.relevance_response import RelevanceVerdict, parse_relevance_response
@@ -105,7 +106,9 @@ GATE_MAX_IN_FLIGHT = 1
 # binds, so raising only one changes nothing. evaluator moved to 70,000 on
 # 2026-10-06 while expansion was off, so this one was never reached; it
 # follows now that expansion is back (ADR-0074).
-_EVIDENCE_BUDGET_CHARS = 70_000
+# Derived, not repeated: one literal (evaluator._MAX_EVIDENCE_CHARS) so the two
+# can no longer diverge. The name stays because tests patch each one separately.
+_EVIDENCE_BUDGET_CHARS = _MAX_EVIDENCE_CHARS
 
 # Similarity threshold for near-duplicate removal at the end of select_evidence().
 # Two accepted chunks with SequenceMatcher.ratio() >= this are considered
