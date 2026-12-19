@@ -123,7 +123,7 @@ Maturity_Check/
 │   └── assessment/          ← Module 5: AssessmentService, maturity (ADR-0075), re-evaluation (ADR-0078),
 │                              FastAPI app with 10 routes
 ├── frontend/                ← Module 7: Vue 3, built to frontend/dist and served by FastAPI
-├── tests/                   ← 45 test files; 1116 fast tests (`pytest -m "not slow"`)
+├── tests/                   ← 53 test files; 1118 fast tests (`pytest -m "not slow"`)
 ├── scripts/
 │   ├── diagnostics/         ← reproducibility.py (the battery harness) and the measurement scripts;
 │   │                          candidates_*.py are in-memory patches for --candidates/--apply
@@ -191,7 +191,7 @@ will supply. The full record is in `HISTORICO.md`; the 87th pass (2026-11-15) is
 - **GPU server, 2026-12-03:** Smart App Control is now off there (state 0, user-mode code integrity off, no block since). The model is off: the 8083 task last ran on 2026-11-25 19:41 and was stopped. Start it with the usual sequence when needed. `HISTORICO.md`, 88th and 89th passes.
 - Revoke the Groq key in the Groq console. Its line was removed from `.env` on 2026-11-15 without reading the value. `GROQ_SSL_VERIFY` stays there, read by nothing.
 - The C17 caveats: 41a reads the pre-publication justification; the 27a scorer names cost categories that no passage carries.
-- **Phase: improve PDF extraction (Module 2)**, before the second case document. Opened by the user on 2026-12-19 with candidate 2 of the Module 2 architecture review (ADR-0081); candidate 1 (ADR-0080) came first. Still open from that review: noise rules in named families, and cleaning before splitting/indexing (changes chunks, needs a new baseline). Each needs the user's word.
+- **Phase: improve PDF extraction (Module 2)**, before the second case document. Opened by the user on 2026-12-19 with candidate 2 of the Module 2 architecture review (ADR-0081); candidate 1 (ADR-0080) came first. Candidate 3 put the noise rules in named families (99th pass, same output byte for byte; the patterns are still Rio SMG's). Still open from that review: cleaning before splitting/indexing (changes chunks, needs a new baseline), on the user's word.
 - A second case document, later.
 - Document dates in the document index, the precondition for any tempestividade test (later).
 - Deferred: the 25a retrieval gap, 1b/3a canonicity, rotation of the fallback password.

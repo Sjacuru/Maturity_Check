@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 
 # Deterministic stripping of mechanical PDF-extraction noise (repeated
 # header/address block, digital-signature stamp, version tag, vertically-
@@ -16,11 +17,28 @@ import re
 # retrieval reads the same cleaned text the gate reads, and retrieval cannot
 # import from evaluation. evaluation.evidence_selection re-exports it.
 #
+# The rules are named and grouped by family (2026-12-19), so that what belongs
+# to one organisation, to the electronic-process system or to the page layout
+# has a place of its own:
+#   - "organisation": the case organisation's own letterhead and version tag
+#     (Rio de Janeiro SMG). Another organisation's go here, as new rules;
+#   - "system": the stamp and validation url the electronic-process system
+#     (SIGA, processo.rio) prints on every page it signs or authenticates;
+#   - "cut": the parts of that stamp the chunker cut off from the rest;
+#   - "layout": page-layout artifacts of any document.
+# The families only name the rules: every rule is always applied, in the order
+# of NOISE_RULES, which interleaves the families exactly as before.
+#
 # Bump NOISE_RULES_VERSION on any change to the rules below. The genre index
 # reads the stripped text, so retrieval.genre.index records the noise version it
 # was built for and a test fails until GENRE_RULES_VERSION is bumped with it.
 # 2026-10-16.1: the signature stamps the stripper used to let through.
 NOISE_RULES_VERSION = "2026-10-16.1"
+
+FAMILIES = ("organisation", "system", "cut", "layout")
+
+
+# --- family "organisation": Rio de Janeiro SMG -------------------------------
 
 _HEADER_RE = re.compile(
     r"PREFEITURA DA CIDADE DO RIO DE JANEIRO\s*\n"
@@ -32,6 +50,11 @@ _HEADER_RE = re.compile(
     r"Rio de Janeiro - RJ - CEP 20211-110\s*\n?",
     re.IGNORECASE,
 )
+
+_BARE_VERSION_TAG_RE = re.compile(r"^SMGPRO\d+V\d+\s*\n(MINUTA\s*\n)?", re.MULTILINE)
+
+
+# --- family "system": the electronic-process system's stamp ------------------
 
 # The stamp an electronic-process system prints on every page it signs or
 # authenticates: "Assinado com senha por NOME - dd/mm/aaaa às hh:mm:ss." or
@@ -61,12 +84,26 @@ _STAMP_VALIDATION = (
     r"(?:\s*https?:/{0,2}[^\n]*)?"
     r"(?:\s*\n[ \t]*\d{1,8}(?:[ \t]+[A-Z]{1,6})?[ \t]*(?=\n|\Z))?"
 )
+# Its first line takes along the organisation's version tag when the tag sits
+# right above the stamp (Rio SMG's "SMGPRO…V…" / "MINUTA"): organisation
+# knowledge inside a system rule, kept here because splitting it out would
+# change what the rule removes.
 _SIGNATURE_STAMP_RE = re.compile(
     r"(?:^SMGPRO\d+V\d+[ \t]*\n(?:MINUTA[ \t]*\n)?)?"
     r"^[ \t]*" + _STAMP_HEAD + r"[^\n]*?(?:\n[^\n]*?)??" + _STAMP_DATE_TIME + r"[^\n]*"
     + _STAMP_VALIDATION + r"\s*",
     re.MULTILINE,
 )
+
+# A validation url on a line of its own, with no stamp around it (a scanned
+# page whose stamp the OCR read only in part).
+_VALIDATION_URL_LINE_RE = re.compile(
+    r"^[ \t]*(?:https?:/{0,2})?\S*/autenticar\?n=\S*(?:[ \t]+[A-Z]{1,6})?[ \t]*(?:\n|\Z)",
+    re.MULTILINE,
+)
+
+
+# --- family "cut": the stamp's parts the chunker cut off ---------------------
 
 # A stamp the chunker cut before its date: the chunk ends inside the signer's
 # name ("Autenticado digitalmente por VALMIR DE").
@@ -88,14 +125,8 @@ _SIGNATURE_STAMP_TAIL_RE = re.compile(
     r"(?:\s*\n[ \t]*\d{1,8}(?:[ \t]+[A-Z]{1,6})?[ \t]*(?=\n|\Z))?\s*"
 )
 
-# A validation url on a line of its own, with no stamp around it (a scanned
-# page whose stamp the OCR read only in part).
-_VALIDATION_URL_LINE_RE = re.compile(
-    r"^[ \t]*(?:https?:/{0,2})?\S*/autenticar\?n=\S*(?:[ \t]+[A-Z]{1,6})?[ \t]*(?:\n|\Z)",
-    re.MULTILINE,
-)
 
-_BARE_VERSION_TAG_RE = re.compile(r"^SMGPRO\d+V\d+\s*\n(MINUTA\s*\n)?", re.MULTILINE)
+# --- family "layout": any document -------------------------------------------
 
 # Vertically-rotated margin watermark, extracted one glyph per line by the PDF
 # layout parser ("processo.rio Secretaria Municipal de... / SMG###"). Any run
@@ -105,12 +136,37 @@ _BARE_VERSION_TAG_RE = re.compile(r"^SMGPRO\d+V\d+\s*\n(MINUTA\s*\n)?", re.MULTI
 _WATERMARK_RUN_RE = re.compile(r"(?:^[^\n]?\n){10,}(?:^[A-Za-z0-9]{1,6}\n?)?", re.MULTILINE)
 
 
+# --- the rules, in the order they are applied --------------------------------
+
+@dataclass(frozen=True)
+class NoiseRule:
+    """One stripping rule: what it removes (`pattern`), its name and its family.
+    A rule `on_trimmed_text` runs after the text is trimmed of the surrounding
+    whitespace, because it anchors at the end of the text."""
+
+    name: str
+    family: str
+    pattern: re.Pattern[str]
+    on_trimmed_text: bool = False
+
+
+NOISE_RULES: tuple[NoiseRule, ...] = (
+    NoiseRule("letterhead", "organisation", _HEADER_RE),
+    NoiseRule("signature_stamp", "system", _SIGNATURE_STAMP_RE),
+    NoiseRule("stamp_tail", "cut", _SIGNATURE_STAMP_TAIL_RE),
+    NoiseRule("validation_url_line", "system", _VALIDATION_URL_LINE_RE),
+    NoiseRule("version_tag", "organisation", _BARE_VERSION_TAG_RE),
+    NoiseRule("vertical_watermark", "layout", _WATERMARK_RUN_RE),
+    NoiseRule("stamp_cut_at_end", "cut", _SIGNATURE_STAMP_CUT_RE, on_trimmed_text=True),
+)
+
+
 def strip_extraction_noise(text: str) -> str:
-    text = _HEADER_RE.sub("", text)
-    text = _SIGNATURE_STAMP_RE.sub("", text)
-    text = _SIGNATURE_STAMP_TAIL_RE.sub("", text)
-    text = _VALIDATION_URL_LINE_RE.sub("", text)
-    text = _BARE_VERSION_TAG_RE.sub("", text)
-    text = _WATERMARK_RUN_RE.sub("", text)
+    for rule in NOISE_RULES:
+        if not rule.on_trimmed_text:
+            text = rule.pattern.sub("", text)
     text = text.strip()
-    return _SIGNATURE_STAMP_CUT_RE.sub("", text).strip()
+    for rule in NOISE_RULES:
+        if rule.on_trimmed_text:
+            text = rule.pattern.sub("", text)
+    return text.strip()

@@ -14,6 +14,7 @@ quoted in CLAUDE.md or an ADR belongs **here**, tracked, not in scratchpad.
 | `measure_profile_coverage.py` | Does every scored IPMP product have a profile product with an active query term? What fraction of active query terms actually occur in the indexed corpus? |
 | `measure_retrieval_lanes.py` | For each product: how many BM25 hits vs vector hits, how much the two lanes overlap, what the gated top-N is made of, and which chunks are retrieval hubs. |
 | `measure_embedding_window.py` | How much of each chunk and each vector query the embedding model actually sees before truncation. |
+| `ruido_repetido.py` | Which lines survive `strip_extraction_noise` and repeat across many pages of a file (a letterhead no rule knows), and how often each noise rule fires in the raw text. Read-only; `--db` + `--processo` or `--pdf`. |
 
 Run with the `rel_voto` env; they read `data/app.db` and `data/lancedb`
 directly and never call an LLM:
