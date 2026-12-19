@@ -11,7 +11,7 @@ from extraction.noise import strip_extraction_noise
 from ingestion import get_genre_exemption_store, get_ipmp_store, get_retrieval_profile_store
 from ingestion.retrieval_profile import ExpectedProductProfile
 from retrieval import fetch_neighbor_chunks, get_chunk_genres
-from retrieval.genre import INSTRUMENT
+from retrieval.genre import INSTRUMENT, chunk_key, has_evidence_text, is_instrument_text
 from retrieval.interfaces.contracts import RetrievedChunk
 
 from evaluation._config import get_gate_ledger, get_gate_llm_client
@@ -500,8 +500,9 @@ def _select_for_product(
     )
 
 
-def _natural_key(chunk: RetrievedChunk) -> tuple[str, int, int]:
-    return (chunk.filename, chunk.page_number, chunk.chunk_index)
+# The one key of the genre index (retrieval.genre.policy); the name stays for
+# the internal callers and the diagnostics.
+_natural_key = chunk_key
 
 
 def _chunk_genres(process_number: str) -> dict[tuple[str, int, int], str]:
@@ -521,8 +522,7 @@ def _drop_instrument_text(
     """The candidates whose document is not instrument text, in rank order,
     and how many were removed. A chunk the index does not know is kept: in
     doubt, the classifier's rule is OUTRO."""
-    kept = [(score, chunk) for score, chunk in ranked
-            if genres.get(_natural_key(chunk)) != INSTRUMENT]
+    kept = [(score, chunk) for score, chunk in ranked if not is_instrument_text(chunk, genres)]
     return kept, len(ranked) - len(kept)
 
 
@@ -533,7 +533,7 @@ def _drop_empty_text(
     stripped. A chunk that is nothing but noise -- the rest of a signature
     stamp the chunker cut off its page, "em https://..." -- has no passage
     to judge, so it never takes a place in the examined pool."""
-    return [(score, chunk) for score, chunk in ranked if strip_extraction_noise(chunk.text)]
+    return [(score, chunk) for score, chunk in ranked if has_evidence_text(chunk)]
 
 
 def filter_focal_document(
@@ -557,7 +557,7 @@ def filter_focal_document(
     if not GENRE_FILTER_ENABLED or not chunks:
         return chunks
     genres = _chunk_genres(process_number)
-    if not any(genres.get(_natural_key(c)) == INSTRUMENT for c in chunks):
+    if not any(is_instrument_text(c, genres) for c in chunks):
         return chunks
     acao = get_ipmp_store().acoes.get(acao_id)
     scored = {p.id for p in acao.produtos_esperados if p.scored} if acao else set()
@@ -566,7 +566,7 @@ def filter_focal_document(
         return chunks
     if exempt:
         return None
-    kept = [c for c in chunks if genres.get(_natural_key(c)) != INSTRUMENT]
+    kept = [c for c in chunks if not is_instrument_text(c, genres)]
     return kept or None
 
 

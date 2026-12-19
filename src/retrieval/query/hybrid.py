@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from extraction.noise import strip_extraction_noise
 from ingestion import (
     get_acronym_store,
     get_genre_exemption_store,
@@ -8,7 +7,7 @@ from ingestion import (
     get_retrieval_profile_store,
     get_rio_manual_store,
 )
-from retrieval.genre.classifier import INSTRUMENT
+from retrieval.genre.policy import chunk_key, is_evidence_candidate
 from retrieval.genre.index import get_chunk_genres
 from retrieval.interfaces.contracts import RetrievedChunk
 from retrieval.query import vector as vector_mod
@@ -32,8 +31,9 @@ _LANE_DEPTH_AFTER_FILTER = 100_000
 _Key = tuple  # (filename, page_number, chunk_index)
 
 
-def _natural_key(chunk: RetrievedChunk) -> _Key:
-    return (chunk.filename, chunk.page_number, chunk.chunk_index)
+# The one key of the genre index (retrieval.genre.policy); the name stays for
+# the diagnostics that call hybrid._natural_key.
+_natural_key = chunk_key
 
 
 def _vector_query_text(profile_product, ipmp_texto: str) -> str:
@@ -83,13 +83,8 @@ def _fused_candidates_for_product(
     )
     if cut_after_genre_filter:
         genres = get_chunk_genres(process_number)
-
-        def kept(c: RetrievedChunk) -> bool:
-            return (genres.get(_natural_key(c)) != INSTRUMENT
-                    and bool(strip_extraction_noise(c.text)))
-
-        bm25_hits = [c for c in bm25_hits if kept(c)][:n]
-        vector_hits = [c for c in vector_hits if kept(c)][:n]
+        bm25_hits = [c for c in bm25_hits if is_evidence_candidate(c, genres)][:n]
+        vector_hits = [c for c in vector_hits if is_evidence_candidate(c, genres)][:n]
     if not bm25_hits and not vector_hits:
         return []
 

@@ -13,6 +13,7 @@ from retrieval.genre.index import (
     get_narrative_sections,
     invalidate_document_index,
 )
+from retrieval.genre.policy import chunk_key, has_evidence_text, is_evidence_candidate, is_instrument_text
 
 __all__ = [
     "INSTRUMENT",
@@ -26,4 +27,8 @@ __all__ = [
     "get_document_index",
     "get_narrative_sections",
     "invalidate_document_index",
+    "chunk_key",
+    "is_instrument_text",
+    "has_evidence_text",
+    "is_evidence_candidate",
 ]

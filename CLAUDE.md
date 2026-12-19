@@ -115,14 +115,14 @@ Maturity_Check/
 │   │                          dependency edges (ADR-0070), genre exemptions (ADR-0074)
 │   ├── extraction/          ← Module 2: Chunk, extract_document (word-count heuristic + OCR), noise.py
 │   ├── retrieval/           ← Module 3: indexing, BM25 + vector fused by RRF (query/hybrid.py), document-
-│   │                          focused steps A/B, genre/ (classifier, segmentation, narrative sections, index)
+│   │                          focused steps A/B, genre/ (classifier, segmentation, narrative sections, index, policy)
 │   ├── evaluation/          ← Module 4: select_evidence (genre filter, gate, ledger, expansion), evaluate,
 │   │                          margin (ADR-0068), dependency cap (ADR-0070), prompts, parser,
 │   │                          llm/llamacpp.py (LlamaCppClient, the only client)
 │   └── assessment/          ← Module 5: AssessmentService, maturity (ADR-0075), re-evaluation (ADR-0078),
 │                              FastAPI app with 10 routes
 ├── frontend/                ← Module 7: Vue 3, built to frontend/dist and served by FastAPI
-├── tests/                   ← 45 test files; 784 fast tests (`pytest -m "not slow"`)
+├── tests/                   ← 45 test files; 790 fast tests (`pytest -m "not slow"`)
 ├── scripts/
 │   ├── diagnostics/         ← reproducibility.py (the battery harness) and the measurement scripts;
 │   │                          candidates_*.py are in-memory patches for --candidates/--apply

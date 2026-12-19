@@ -11,6 +11,11 @@ scratchpad de sessões antigas e na maior parte não existem mais.
 
 ---
 
+**Session 2026-12-19 (94th pass): candidate 4 of the architecture review, minimal version: one genre predicate.**
+
+- The user: *"Execute a versão mínima do candidato 4"*. New `src/retrieval/genre/policy.py`: `chunk_key`, `is_instrument_text`, `has_evidence_text`, `is_evidence_candidate`. The lane cut of `hybrid.py` (ADR-0079), `_drop_instrument_text`, `_drop_empty_text` and `filter_focal_document` read it; `hybrid._natural_key` and `es._natural_key` are now the same function. The switches stay with each caller, so the lanes still ignore the harness switches, as ADR-0079 records. Every name the diagnostics use is kept.
+- Proof: `tests/test_genre_predicate.py`, 4 characterization tests green before the edit (plus the 9 lane-cut tests already in `test_hybrid_retrieval.py`), 2 direct ones; 790 fast tests. On a copy of `data/app.db`, before and after, for the 46 Ações (164 products): the hybrid candidates and the pre-gate pool with narrative sections released and not, identical (3,205 chunks dropped as instrument, 542 left for the gate). Real `app.db` sha256 unchanged. No GPU. Not committed.
+
 **Session 2026-12-19 (93rd pass): candidate 1 of the architecture review, the route choice moves into retrieval.**
 
 - The user: *"Mova a orquestração para o retrieval, pode executar o candidato 1"*. Shape decided by the fable consult (option A): retrieval cannot import evaluation, so retrieval takes the route choice only.
