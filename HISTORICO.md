@@ -11,6 +11,11 @@ scratchpad de sessões antigas e na maior parte não existem mais.
 
 ---
 
+**Session 2026-12-19 (96th pass): candidate 6 of the architecture review, minimal version: one near-duplicate rule.**
+
+- The user: *"Execute a versão mínima do candidato 6 e corrija o comentário"*. In `src/evaluation/evidence_selection.py`, `_dedup_norm` and `_is_near_duplicate` now hold the rule the pre-gate prefilter (noise-stripped, 0.92), `_dedup_semantic` and `_dedup_semantic_per_product` (0.70) each wrote out; each keeps its own input, threshold and logging. The comment in `_dedup_semantic_per_product` no longer says "Original order preserved": the unattributed chunks come first, then the attributed ones, each group in its original order (comment only; behaviour unchanged).
+- Proof: `tests/test_near_duplicate_rule.py` holds the three copies verbatim as a frozen reference and compares them with the module on 150 seeded inputs each (301 tests, green before and after; a guard test checks the inputs fire every branch); 1097 fast tests. Real data: the 46 Ações' candidates computed once, then the three dedups run with HEAD's code (`git archive`, import path checked) and the new code: identical (pre-gate 173 of 542 dropped; post-gate, on the 3,747 raw candidates, 1,630 dropped). Real `app.db` sha256 unchanged. No GPU. The full split of the module stays deferred (ADR-0065/0067). Not committed.
+
 **Session 2026-12-19 (95th pass): candidate 5 of the architecture review, minimal version: `retrieval.deindex`.**
 
 - The user: *"Execute a versão mínima do candidato 5"*. New `deindex(con, process_number, filename=None)` in `src/retrieval/indexing/writer.py`: deletes `chunks` rows and their `chunks_fts` shadow rows by rowid, on the caller's connection, without committing. `service._delete_chunks_for_file` (one file, keeps its `PRAGMA foreign_keys = OFF`) and `routes._force_delete` (whole process, one transaction with reviews, evaluations and fingerprints) call it; the assessment module no longer writes FTS SQL. Same statements as before.

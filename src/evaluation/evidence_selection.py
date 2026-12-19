@@ -238,6 +238,30 @@ def _attribute_concepts(
     return sorted(matched)
 
 
+def _dedup_norm(text: str) -> str:
+    """The text the near-duplicate rule compares: whitespace runs collapsed,
+    stripped, lower case."""
+    return _SEMANTIC_DEDUP_WS_RE.sub(" ", text).strip().lower()
+
+
+def _is_near_duplicate(norm: str, kept_norms: list[str], threshold_pct: float) -> bool:
+    """The near-duplicate rule, in one place for the pre-gate prefilter and
+    the two post-gate dedups.
+
+    A text shorter than _SEMANTIC_DEDUP_MIN_CHARS is never a duplicate, and is
+    never compared against: short texts give unreliable ratios, and real
+    corpus chunks are always much longer than this floor. Otherwise `norm` is
+    a duplicate when its rapidfuzz ratio against any long kept text reaches
+    threshold_pct (0-100). Pure and deterministic: no LLM call.
+    """
+    if len(norm) < _SEMANTIC_DEDUP_MIN_CHARS:
+        return False
+    return any(
+        len(existing) >= _SEMANTIC_DEDUP_MIN_CHARS and fuzz.ratio(norm, existing) >= threshold_pct
+        for existing in kept_norms
+    )
+
+
 def _prefilter_near_duplicates(
     ranked: list[tuple[float, RetrievedChunk]],
     threshold: float = _PREGATE_DEDUP_THRESHOLD,
@@ -265,20 +289,8 @@ def _prefilter_near_duplicates(
     kept_norms: list[str] = []
 
     for score, chunk in ranked:
-        stripped = strip_extraction_noise(chunk.text)
-        norm = _SEMANTIC_DEDUP_WS_RE.sub(" ", stripped).strip().lower()
-        if len(norm) < _SEMANTIC_DEDUP_MIN_CHARS:
-            kept.append((score, chunk))
-            kept_norms.append(norm)
-            continue
-        duplicate = False
-        for existing_norm in kept_norms:
-            if len(existing_norm) < _SEMANTIC_DEDUP_MIN_CHARS:
-                continue
-            if fuzz.ratio(norm, existing_norm) >= threshold_pct:
-                duplicate = True
-                break
-        if not duplicate:
+        norm = _dedup_norm(strip_extraction_noise(chunk.text))
+        if not _is_near_duplicate(norm, kept_norms, threshold_pct):
             kept.append((score, chunk))
             kept_norms.append(norm)
 
@@ -747,29 +759,12 @@ def _dedup_semantic(
     override without patching a module constant.
     """
     threshold_pct = threshold * 100
-
-    def _norm(text: str) -> str:
-        return _SEMANTIC_DEDUP_WS_RE.sub(" ", text).strip().lower()
-
     kept: list[RetrievedChunk] = []
     kept_norms: list[str] = []
 
     for chunk in chunks:
-        norm = _norm(chunk.text)
-        # Skip similarity check for very short texts — they produce unreliable
-        # ratios and real corpus chunks are always much longer than this floor.
-        if len(norm) < _SEMANTIC_DEDUP_MIN_CHARS:
-            kept.append(chunk)
-            kept_norms.append(norm)
-            continue
-        duplicate = False
-        for existing_norm in kept_norms:
-            if len(existing_norm) < _SEMANTIC_DEDUP_MIN_CHARS:
-                continue
-            if fuzz.ratio(norm, existing_norm) >= threshold_pct:
-                duplicate = True
-                break
-        if duplicate:
+        norm = _dedup_norm(chunk.text)
+        if _is_near_duplicate(norm, kept_norms, threshold_pct):
             logger.info(
                 "Semantic dedup dropped near-duplicate: %s pg=%d idx=%d",
                 chunk.filename, chunk.page_number, chunk.chunk_index,
@@ -801,9 +796,6 @@ def _dedup_semantic_per_product(
     each product is judged on its own evidence — and it costs evidence budget,
     which _cap_evidence bounds.
     """
-    def _norm(text: str) -> str:
-        return _SEMANTIC_DEDUP_WS_RE.sub(" ", text).strip().lower()
-
     threshold_pct = threshold * 100
     by_product: dict[str, list[RetrievedChunk]] = {}
     unattributed: list[RetrievedChunk] = []
@@ -818,12 +810,8 @@ def _dedup_semantic_per_product(
     for product_id in sorted(by_product):
         kept_norms: list[str] = []
         for chunk in by_product[product_id]:
-            norm = _norm(chunk.text)
-            if len(norm) >= _SEMANTIC_DEDUP_MIN_CHARS and any(
-                len(existing) >= _SEMANTIC_DEDUP_MIN_CHARS
-                and fuzz.ratio(norm, existing) >= threshold_pct
-                for existing in kept_norms
-            ):
+            norm = _dedup_norm(chunk.text)
+            if _is_near_duplicate(norm, kept_norms, threshold_pct):
                 logger.info(
                     "Semantic dedup dropped near-duplicate for %s: %s pg=%d idx=%d",
                     product_id, chunk.filename, chunk.page_number, chunk.chunk_index,
@@ -832,7 +820,9 @@ def _dedup_semantic_per_product(
             kept_norms.append(norm)
             keep.setdefault(_natural_key(chunk), set()).add(product_id)
 
-    # Original order preserved: only membership and attribution change here.
+    # Order: the unattributed chunks first (deduplicated among themselves, in
+    # their original order), then the attributed ones in their original order.
+    # Within each group only membership and attribution change.
     out = _dedup_semantic(unattributed, threshold)
     for chunk in chunks:
         if not chunk.expected_product_ids:

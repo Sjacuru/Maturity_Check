@@ -122,7 +122,7 @@ Maturity_Check/
 │   └── assessment/          ← Module 5: AssessmentService, maturity (ADR-0075), re-evaluation (ADR-0078),
 │                              FastAPI app with 10 routes
 ├── frontend/                ← Module 7: Vue 3, built to frontend/dist and served by FastAPI
-├── tests/                   ← 45 test files; 796 fast tests (`pytest -m "not slow"`)
+├── tests/                   ← 45 test files; 1097 fast tests (`pytest -m "not slow"`)
 ├── scripts/
 │   ├── diagnostics/         ← reproducibility.py (the battery harness) and the measurement scripts;
 │   │                          candidates_*.py are in-memory patches for --candidates/--apply
