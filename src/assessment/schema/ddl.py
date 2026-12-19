@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS document_fingerprints (
     sha256          TEXT NOT NULL,
     indexed_at      TEXT NOT NULL,
     extraction_version TEXT,
+    failed_pages    TEXT,
     PRIMARY KEY (process_number, filename)
 );
 """
@@ -76,6 +77,11 @@ def _migrate_document_fingerprints(con: sqlite3.Connection) -> None:
     columns = {row[1] for row in con.execute("PRAGMA table_info(document_fingerprints)")}
     if "extraction_version" not in columns:
         con.execute("ALTER TABLE document_fingerprints ADD COLUMN extraction_version TEXT")
+        con.commit()
+    # ADR-0081: the pages that failed when the file was extracted, as a JSON list
+    # of {"page_number", "error"}; NULL for rows indexed before it (unknown).
+    if "failed_pages" not in columns:
+        con.execute("ALTER TABLE document_fingerprints ADD COLUMN failed_pages TEXT")
         con.commit()
 
 

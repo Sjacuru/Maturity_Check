@@ -101,9 +101,10 @@ Maturity_Check/
 ├── main.py                  ← runtime entry point: GPU clients → configure → init_db → create_app
 ├── pyproject.toml, pytest.ini
 ├── docs/
-│   ├── adr/                 ← 80 ADRs, next 0081- (0074 genre filter + document index; 0075 IPMP nota;
+│   ├── adr/                 ← 81 ADRs, next 0082- (0074 genre filter + document index; 0075 IPMP nota;
 │   │                          0076 "não aplicável" for 45/46; 0077 narrative sections; 0078 re-evaluation
-│   │                          after gate overrides; 0079 the idea of the document; 0080 extraction provenance + PyMuPDF pin)
+│   │                          after gate overrides; 0079 the idea of the document; 0080 extraction provenance + PyMuPDF pin;
+│   │                          0081 page failures visible, OCR unavailability fatal)
 │   ├── dan/                 ← 2 Deferred Architecture Notes, both closed; next 0003-
 │   ├── prd/                 ← PRDs of Modules 1–7
 │   ├── prompts/             ← 01 grill-me, 02 to-PRD, 03 to-issues, 04 profile synthesis (no document),
@@ -122,7 +123,7 @@ Maturity_Check/
 │   └── assessment/          ← Module 5: AssessmentService, maturity (ADR-0075), re-evaluation (ADR-0078),
 │                              FastAPI app with 10 routes
 ├── frontend/                ← Module 7: Vue 3, built to frontend/dist and served by FastAPI
-├── tests/                   ← 45 test files; 1106 fast tests (`pytest -m "not slow"`)
+├── tests/                   ← 45 test files; 1116 fast tests (`pytest -m "not slow"`)
 ├── scripts/
 │   ├── diagnostics/         ← reproducibility.py (the battery harness) and the measurement scripts;
 │   │                          candidates_*.py are in-memory patches for --candidates/--apply
@@ -190,7 +191,7 @@ will supply. The full record is in `HISTORICO.md`; the 87th pass (2026-11-15) is
 - **GPU server, 2026-12-03:** Smart App Control is now off there (state 0, user-mode code integrity off, no block since). The model is off: the 8083 task last ran on 2026-11-25 19:41 and was stopped. Start it with the usual sequence when needed. `HISTORICO.md`, 88th and 89th passes.
 - Revoke the Groq key in the Groq console. Its line was removed from `.env` on 2026-11-15 without reading the value. `GROQ_SSL_VERIFY` stays there, read by nothing.
 - The C17 caveats: 41a reads the pre-publication justification; the 27a scorer names cost categories that no passage carries.
-- **Next phase: improve PDF extraction (Module 2)**, before the second case document. The user will say when it starts (2026-11-15); do not start it before then.
+- **Phase: improve PDF extraction (Module 2)**, before the second case document. Opened by the user on 2026-12-19 with candidate 2 of the Module 2 architecture review (ADR-0081); candidate 1 (ADR-0080) came first. Still open from that review: noise rules in named families, and cleaning before splitting/indexing (changes chunks, needs a new baseline). Each needs the user's word.
 - A second case document, later.
 - Document dates in the document index, the precondition for any tempestividade test (later).
 - Deferred: the 25a retrieval gap, 1b/3a canonicity, rotation of the fallback password.
@@ -251,7 +252,8 @@ will supply. The full record is in `HISTORICO.md`; the 87th pass (2026-11-15) is
   has the same sentence-transformers (5.4.1) and LanceDB (0.30.2) versions, and since 2026-12-19 the same
   PyMuPDF 1.26.5 (MuPDF 1.26.10): the base was moved down from 1.28.2, which does not reproduce 6 stored chunks
   (ADR-0080). Do not upgrade PyMuPDF outside a measured extraction step.
-- Install: `SETUPTOOLS_USE_DISTUTILS=stdlib pip install -e .`; fast tests: `pytest -m "not slow"`; all tests
+- Install: `SETUPTOOLS_USE_DISTUTILS=stdlib pip install -e .`; fast tests: `pytest -m "not slow"` (the IPMP extraction tests need a
+  reachable Tesseract since ADR-0081: 8 of its pages go to OCR); all tests
   (OCR) need `TESSERACT_CMD`
 - `pip-system-certs` required for HuggingFace downloads through corporate proxy
 - Run scripts via `python` directly (not `conda run`) — avoids Windows UTF-8 errors

@@ -389,17 +389,33 @@ def _get_stored_extraction_version(db_path: Path, process_number: str, filename:
         con.close()
 
 
+def _get_stored_failed_pages(db_path: Path, process_number: str, filename: str) -> list[dict]:
+    con = sqlite3.connect(str(db_path))
+    try:
+        row = con.execute(
+            "SELECT failed_pages FROM document_fingerprints "
+            "WHERE process_number = ? AND filename = ?",
+            (process_number, filename),
+        ).fetchone()
+        return json.loads(row[0]) if row and row[0] else []
+    finally:
+        con.close()
+
+
 def _upsert_fingerprint(
     db_path: Path, process_number: str, filename: str, sha256: str,
     extraction_version: str | None = None,
+    failed_pages: list[dict] | None = None,
 ) -> None:
     now = datetime.now(timezone.utc).isoformat()
     con = sqlite3.connect(str(db_path))
     try:
         con.execute(
             "INSERT OR REPLACE INTO document_fingerprints "
-            "(process_number, filename, sha256, indexed_at, extraction_version) VALUES (?, ?, ?, ?, ?)",
-            (process_number, filename, sha256, now, extraction_version),
+            "(process_number, filename, sha256, indexed_at, extraction_version, failed_pages) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (process_number, filename, sha256, now, extraction_version,
+             json.dumps(failed_pages, ensure_ascii=False) if failed_pages is not None else None),
         )
         con.commit()
     finally:
@@ -441,6 +457,8 @@ def _process_file(db_path: Path, process_number: str, path: Path) -> str:
     if stored == sha256:
         logger.info("Fingerprint match for %s/%s — reusing indexed chunks.", process_number, filename)
         _warn_on_extraction_drift(db_path, process_number, filename)
+        _warn_on_failed_pages(process_number, filename,
+                              _get_stored_failed_pages(db_path, process_number, filename), reused=True)
         return "reused"
 
     is_replacement = stored is not None
@@ -450,13 +468,38 @@ def _process_file(db_path: Path, process_number: str, path: Path) -> str:
         filename,
         "replacing" if is_replacement else "indexing new",
     )
+    # Extract first: if the document cannot be extracted at all (OcrUnavailableError,
+    # an unreadable PDF), the stored chunks and fingerprint are left as they were.
+    chunks = extract_document(path)
+    failed_pages = [
+        {"page_number": f.page_number, "error": f.error}
+        for f in getattr(chunks, "failed_pages", ())  # a plain list (a stub) has no report
+    ]
     _delete_chunks_for_file(db_path, process_number, filename)
     invalidate_vector_index(process_number)
     invalidate_document_index(process_number)
-    chunks = extract_document(path)
     index(process_number, chunks)
-    _upsert_fingerprint(db_path, process_number, filename, sha256, extraction_version())
+    _upsert_fingerprint(db_path, process_number, filename, sha256, extraction_version(), failed_pages)
+    _warn_on_failed_pages(process_number, filename, failed_pages, reused=False)
     return "replaced" if is_replacement else "new"
+
+
+def _warn_on_failed_pages(process_number: str, filename: str, failed_pages: list[dict], *, reused: bool) -> None:
+    """Pages lost when the file was extracted (ADR-0081). Said when they are lost
+    and again on every reuse, since the stored chunks keep lacking them; uploading
+    the file again with force re-extracts it."""
+    if not failed_pages:
+        return
+    pages = ", ".join(str(f["page_number"]) for f in failed_pages)
+    logger.warning("%s/%s: %d page(s) failed extraction: %s", process_number, filename,
+                   len(failed_pages), failed_pages)
+    when = "na extração guardada" if reused else "na extração"
+    progress.emit(
+        process_number, "documentos_disponiveis",
+        f"{filename}: {len(failed_pages)} página(s) falharam {when} e não têm trechos "
+        f"(páginas {pages}). Corrija a causa e reenvie o arquivo com substituição forçada.",
+        "warning",
+    )
 
 
 def _warn_on_extraction_drift(db_path: Path, process_number: str, filename: str) -> None:

@@ -11,6 +11,13 @@ scratchpad de sessões antigas e na maior parte não existem mais.
 
 ---
 
+**Session 2026-12-19 (98th pass): candidate 2 of the Module 2 review, page failures visible (ADR-0081). Opens the Module 2 phase.**
+
+- The user: *"Execute o candidato 2 com preflight do Tesseract e relatório de páginas"*.
+- `extraction.pdf`: `_ensure_ocr_available()` (Tesseract answers and has `por`+`eng`; success remembered, failure not) runs before the first OCR; `OcrUnavailableError` is fatal for the document. `extract_document` returns `ExtractedDocument`, a `list[Chunk]` with `page_total`, `failed_pages`, `ocr_pages`, `empty_pages` (kept as a list so ~45 test patches of `assessment.service.extract_document` still apply). `service._process_file` extracts before deleting the old chunks, stores `failed_pages` with the fingerprint (new nullable column; `[]` = clean) and warns when pages are lost and on every reuse.
+- Proof: `tests/test_page_report.py`, 10 tests; 1116 fast tests, 12 slow OCR tests. Real data: the stored case re-extracts to the same 1,429 chunks (report: OCR pages 149, 154, 164, 165, 166 of `_2.pdf` and 10 of `_3.pdf`, no failure); on a copy of `app.db`, `_3.pdf` as a new process stores `[]`; with Tesseract pointed at a missing path it raises `OcrUnavailableError` and writes no chunk and no fingerprint (before, page 10 would have vanished silently). Real `app.db` sha256 unchanged. No GPU.
+- Found: the IPMP PDF sends 8 pages to OCR (32, 48, 196, 204, 212, 218, 224, 226) that read no text, so its extraction (and the fast tests that use it) needs Tesseract. This contradicts ADR-0080's and `tests/test_extraction_provenance.py`'s "native text only" for the golden; not corrected (delivered product), reported to the user. Not committed.
+
 **Session 2026-12-19 (97th pass): second architecture review (Module 2, extraction), and its candidate 1: extraction provenance (ADR-0080).**
 
 - The user: *"Rode a skill de novo com foco no Módulo 2"*, then *"Execute o candidato 1 com pymupdf 1.26.5"*. Review report (5 candidates) in the OS temp dir, outside the repo. Found and verified: the stored chunks re-extract identically only under PyMuPDF 1.26.5 (`rel_voto`); the base `python` had 1.28.2 and gave 6 of 1,001 chunks of `_2.pdf` different whitespace (pp. 134, 477, 479, 480, 591, 767); the fingerprint is stored even when pages fail (`pdf.py:72-83` only logs).

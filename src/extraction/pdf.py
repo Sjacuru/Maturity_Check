@@ -3,6 +3,7 @@ from __future__ import annotations
 import functools
 import io
 import logging
+from dataclasses import dataclass
 from pathlib import Path
 
 import os
@@ -75,7 +76,62 @@ def extraction_version() -> str:
     )
 
 
-def extract_document(path: Path) -> list[Chunk]:
+class OcrUnavailableError(RuntimeError):
+    """A page needs OCR and the OCR engine (Tesseract, or its por/eng language
+    data) cannot be used. Fatal for the document: every scanned page would be
+    lost, and a fingerprint stored over that loss would keep it (ADR-0081)."""
+
+
+@dataclass(frozen=True)
+class PageFailure:
+    page_number: int
+    error: str  # "<ExceptionType>: <message>"
+
+
+class ExtractedDocument(list):
+    """The chunks of one document (a list[Chunk], ADR-0013) and the report of
+    its pages (ADR-0081): which failed, whose text came from OCR, which gave
+    no text (an OCR that read nothing included). A plain list -- a test stub -- carries no report."""
+
+    def __init__(
+        self,
+        chunks: list[Chunk],
+        *,
+        page_total: int,
+        failed_pages: tuple[PageFailure, ...] = (),
+        ocr_pages: tuple[int, ...] = (),
+        empty_pages: tuple[int, ...] = (),
+    ) -> None:
+        super().__init__(chunks)
+        self.page_total = page_total
+        self.failed_pages = failed_pages
+        self.ocr_pages = ocr_pages
+        self.empty_pages = empty_pages
+
+
+@functools.lru_cache(maxsize=1)
+def _ensure_ocr_available() -> None:
+    """Preflight of the OCR engine, run before the first OCR of the process.
+
+    Checks that Tesseract answers and has the language data _OCR_LANG needs.
+    Raises OcrUnavailableError; a success is remembered, a failure is not, so a
+    fixed installation is seen on the next document.
+    """
+    try:
+        languages = set(pytesseract.get_languages(config=""))
+    except Exception as exc:  # noqa: BLE001 - not found, not runnable, bad TESSERACT_CMD
+        raise OcrUnavailableError(
+            f"Tesseract indisponível ({type(exc).__name__}: {exc}). "
+            "Instale o Tesseract ou aponte TESSERACT_CMD para o executável."
+        ) from exc
+    missing = sorted(set(_OCR_LANG.split("+")) - languages)
+    if missing:
+        raise OcrUnavailableError(
+            f"Tesseract sem os idiomas {', '.join(missing)} exigidos pelo OCR ({_OCR_LANG})."
+        )
+
+
+def extract_document(path: Path) -> ExtractedDocument:
     if not path.exists():
         raise FileNotFoundError(f"Document Artifact not found: {path}")
 
@@ -91,6 +147,8 @@ def extract_document(path: Path) -> list[Chunk]:
     page_total = doc.page_count
     filename = path.name
     chunks: list[Chunk] = []
+    failed: list[PageFailure] = []
+    empty: list[int] = []
 
     try:
         for page_idx in range(page_total):
@@ -99,7 +157,8 @@ def extract_document(path: Path) -> list[Chunk]:
                 page_chunks = _extract_page(
                     doc[page_idx], filename, page_number, page_total
                 )
-                chunks.extend(page_chunks)
+            except OcrUnavailableError:
+                raise
             except Exception as exc:
                 logger.warning(
                     "Page extraction failed — filename=%s page_number=%d error=%s",
@@ -107,10 +166,21 @@ def extract_document(path: Path) -> list[Chunk]:
                     page_number,
                     exc,
                 )
+                failed.append(PageFailure(page_number, f"{type(exc).__name__}: {exc}"))
+                continue
+            if not page_chunks:
+                empty.append(page_number)
+            chunks.extend(page_chunks)
     finally:
         doc.close()
 
-    return chunks
+    return ExtractedDocument(
+        chunks,
+        page_total=page_total,
+        failed_pages=tuple(failed),
+        ocr_pages=tuple(sorted({c.page_number for c in chunks if c.ocr_used})),
+        empty_pages=tuple(empty),
+    )
 
 
 def _extract_page(
@@ -185,6 +255,7 @@ def _needs_ocr(page: pymupdf.Page) -> bool:
 
 def _ocr_page(page: pymupdf.Page) -> str:
     """Render the page at 2× resolution and run Tesseract OCR."""
+    _ensure_ocr_available()
     pix = page.get_pixmap(matrix=pymupdf.Matrix(2.0, 2.0))
     img = Image.open(io.BytesIO(pix.tobytes("png")))
     return pytesseract.image_to_string(img, lang=_OCR_LANG).strip()
