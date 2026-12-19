@@ -11,6 +11,8 @@ scratchpad de sessões antigas e na maior parte não existem mais.
 
 ---
 
+**Session 2026-12-19 (92nd pass): direct test for `extraction/noise.py`.** `tests/test_extraction_noise.py`, 21 tests: header (with ligature variants), signature stamp (3 forms, cut stamp, tail, url line), version tag, watermark run, idempotence, and the cases that must stay (a clause about signing, a short run of letters). 773 fast tests. No source change; not committed.
+
 **Session 2026-12-19 (91st pass): architecture review (skill improve-codebase-architecture, `Otimizar_codigo/`); three mechanical changes.**
 
 - Review: six candidates, report in the OS temp dir (outside the repo). The fable consult chose the order; the thread-pool branch is not dead code (ADR-0065), so it stays.
