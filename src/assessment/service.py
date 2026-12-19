@@ -22,6 +22,7 @@ from evaluation.progress import set_reporter
 from extraction import extract_document
 from ingestion import get_dependency_store, get_ipmp_store
 from retrieval import (
+    deindex,
     index,
     invalidate_document_index,
     invalidate_vector_index,
@@ -390,22 +391,12 @@ def _upsert_fingerprint(db_path: Path, process_number: str, filename: str, sha25
 
 
 def _delete_chunks_for_file(db_path: Path, process_number: str, filename: str) -> None:
-    # Module 5 deletes stale retrieval-owned chunk rows during file replacement.
-    # The retrieval module has no deindex API; direct DELETE is the approved Phase 1 approach.
-    # chunks_fts is a content table — deleting the shadow row keeps FTS consistent.
+    # Module 5 deletes stale retrieval-owned chunk rows during file replacement,
+    # through retrieval's deindex (it owns chunks and their chunks_fts rows).
     con = sqlite3.connect(str(db_path))
     try:
         con.execute("PRAGMA foreign_keys = OFF")
-        rows = con.execute(
-            "SELECT id FROM chunks WHERE process_number = ? AND filename = ?",
-            (process_number, filename),
-        ).fetchall()
-        for (row_id,) in rows:
-            con.execute("DELETE FROM chunks_fts WHERE rowid = ?", (row_id,))
-        con.execute(
-            "DELETE FROM chunks WHERE process_number = ? AND filename = ?",
-            (process_number, filename),
-        )
+        deindex(con, process_number, filename)
         con.commit()
     finally:
         con.close()

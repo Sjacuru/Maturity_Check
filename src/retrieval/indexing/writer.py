@@ -57,3 +57,20 @@ def _insert_chunk(con: sqlite3.Connection, process_number: str, chunk: Chunk) ->
             "INSERT INTO chunks_fts(rowid, text) VALUES (?, ?)",
             (cur.lastrowid, chunk.text),
         )
+
+
+def deindex(con: sqlite3.Connection, process_number: str, filename: str | None = None) -> None:
+    """Delete the indexed chunks of a process, or of one file of it, with
+    their chunks_fts shadow rows.
+
+    chunks_fts is a content table: its rows go by rowid, explicitly, or the
+    index keeps pointing at deleted chunks. Runs on the caller's connection
+    and does not commit, so a caller that deletes more (reviews, evaluations,
+    fingerprints) keeps it all in one transaction; pragmas stay the caller's.
+    """
+    where = "process_number = ?" if filename is None else "process_number = ? AND filename = ?"
+    params = (process_number,) if filename is None else (process_number, filename)
+    rows = con.execute(f"SELECT id FROM chunks WHERE {where}", params).fetchall()
+    for (row_id,) in rows:
+        con.execute("DELETE FROM chunks_fts WHERE rowid = ?", (row_id,))
+    con.execute(f"DELETE FROM chunks WHERE {where}", params)
