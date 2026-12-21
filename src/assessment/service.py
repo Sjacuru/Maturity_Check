@@ -422,6 +422,22 @@ def _upsert_fingerprint(
         con.close()
 
 
+def _store_raw_pages(db_path: Path, process_number: str, filename: str, raw_pages: dict[int, str]) -> None:
+    """Replace the file's raw page texts (ADR-0082): the text before the noise
+    was removed, kept for the auditor and read by nothing in the pipeline."""
+    con = sqlite3.connect(str(db_path))
+    try:
+        con.execute("DELETE FROM raw_pages WHERE process_number = ? AND filename = ?",
+                    (process_number, filename))
+        con.executemany(
+            "INSERT INTO raw_pages (process_number, filename, page_number, text) VALUES (?, ?, ?, ?)",
+            [(process_number, filename, p, t) for p, t in sorted(raw_pages.items())],
+        )
+        con.commit()
+    finally:
+        con.close()
+
+
 def _delete_chunks_for_file(db_path: Path, process_number: str, filename: str) -> None:
     # Module 5 deletes stale retrieval-owned chunk rows during file replacement,
     # through retrieval's deindex (it owns chunks and their chunks_fts rows).
@@ -479,6 +495,7 @@ def _process_file(db_path: Path, process_number: str, path: Path) -> str:
     invalidate_vector_index(process_number)
     invalidate_document_index(process_number)
     index(process_number, chunks)
+    _store_raw_pages(db_path, process_number, filename, getattr(chunks, "raw_pages", {}))
     _upsert_fingerprint(db_path, process_number, filename, sha256, extraction_version(), failed_pages)
     _warn_on_failed_pages(process_number, filename, failed_pages, reused=False)
     return "replaced" if is_replacement else "new"

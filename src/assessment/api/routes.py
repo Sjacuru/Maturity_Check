@@ -112,6 +112,7 @@ def _force_delete(db_path: Path, process_number: str) -> None:
         # (retrieval owns chunks and chunks_fts; same transaction as the rest).
         deindex(con, process_number)
         con.execute("DELETE FROM document_fingerprints WHERE process_number = ?", (process_number,))
+        con.execute("DELETE FROM raw_pages WHERE process_number = ?", (process_number,))
         con.commit()
     finally:
         con.close()

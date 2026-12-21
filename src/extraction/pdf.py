@@ -13,6 +13,7 @@ import pytesseract
 from PIL import Image
 
 from extraction.chunk import Chunk
+from extraction.noise import NOISE_RULES_VERSION, strip_extraction_noise
 
 logger = logging.getLogger(__name__)
 
@@ -55,23 +56,28 @@ _OCR_LANG = "por+eng"
 # above, the chunking, the OCR language or resolution, the text flags. Chunks
 # extracted under another version may differ from a fresh extraction of the
 # same PDF, and the stored fingerprint then says so.
-EXTRACTION_RULES_VERSION = "2026-05-30.1"
+# 2026-12-21.1: the page is cleaned of extraction noise before it is split
+# (ADR-0082); the noise rules are part of the version since then.
+EXTRACTION_RULES_VERSION = "2026-12-21.1"
 
 
 @functools.lru_cache(maxsize=1)
 def extraction_version() -> str:
-    """What produces the chunks: these rules, the PDF library and the OCR engine.
+    """What produces the chunks: these rules, the noise rules, the PDF library
+    and the OCR engine.
 
     The library versions matter as much as the code: PyMuPDF 1.28.2 extracts 6 of
     the 1,001 chunks of SMG-040_101607_2024_2.pdf with different whitespace than
-    1.26.5, which produced the stored case (ADR-0080). Read once per process.
+    1.26.5, which produced the stored case (ADR-0080). The noise rules decide the
+    chunks' text and where a page is split (ADR-0082). Read once per process.
     """
     try:
         tesseract = str(pytesseract.get_tesseract_version())
     except Exception:  # noqa: BLE001 - the binary is optional until a page needs OCR
         tesseract = "indisponivel"
     return (
-        f"rules={EXTRACTION_RULES_VERSION};pymupdf={pymupdf.VersionBind};"
+        f"rules={EXTRACTION_RULES_VERSION};noise={NOISE_RULES_VERSION};"
+        f"pymupdf={pymupdf.VersionBind};"
         f"mupdf={pymupdf.VersionFitz};tesseract={tesseract};ocr_lang={_OCR_LANG}"
     )
 
@@ -91,7 +97,11 @@ class PageFailure:
 class ExtractedDocument(list):
     """The chunks of one document (a list[Chunk], ADR-0013) and the report of
     its pages (ADR-0081): which failed, whose text came from OCR, which gave
-    no text (an OCR that read nothing included). A plain list -- a test stub -- carries no report."""
+    no text (an OCR that read nothing, or a page that was only noise, included).
+    `raw_pages` keeps each page's text as extracted, before the noise was
+    removed (ADR-0082): the chunks carry only the cleaned text, and the raw text
+    is what an auditor reads for the signer, the date and the document number.
+    A plain list -- a test stub -- carries no report."""
 
     def __init__(
         self,
@@ -101,12 +111,22 @@ class ExtractedDocument(list):
         failed_pages: tuple[PageFailure, ...] = (),
         ocr_pages: tuple[int, ...] = (),
         empty_pages: tuple[int, ...] = (),
+        raw_pages: dict[int, str] | None = None,
     ) -> None:
         super().__init__(chunks)
         self.page_total = page_total
         self.failed_pages = failed_pages
         self.ocr_pages = ocr_pages
         self.empty_pages = empty_pages
+        self.raw_pages = raw_pages or {}
+
+
+class _PageChunks(list):
+    """The chunks of one page and its raw text (before noise removal)."""
+
+    def __init__(self, chunks: list[Chunk], raw_text: str = "") -> None:
+        super().__init__(chunks)
+        self.raw_text = raw_text
 
 
 @functools.lru_cache(maxsize=1)
@@ -149,6 +169,7 @@ def extract_document(path: Path) -> ExtractedDocument:
     chunks: list[Chunk] = []
     failed: list[PageFailure] = []
     empty: list[int] = []
+    raw_pages: dict[int, str] = {}
 
     try:
         for page_idx in range(page_total):
@@ -170,6 +191,9 @@ def extract_document(path: Path) -> ExtractedDocument:
                 continue
             if not page_chunks:
                 empty.append(page_number)
+            raw_text = getattr(page_chunks, "raw_text", "")
+            if raw_text:
+                raw_pages[page_number] = raw_text
             chunks.extend(page_chunks)
     finally:
         doc.close()
@@ -180,6 +204,7 @@ def extract_document(path: Path) -> ExtractedDocument:
         failed_pages=tuple(failed),
         ocr_pages=tuple(sorted({c.page_number for c in chunks if c.ocr_used})),
         empty_pages=tuple(empty),
+        raw_pages=raw_pages,
     )
 
 
@@ -192,7 +217,7 @@ def _extract_page(
     if not _needs_ocr(page):
         text = page.get_text().strip()
         if not text:
-            return []
+            return _PageChunks([])
         return _build_chunks(
             text, filename, page_number, page_total,
             ocr_used=False, source_type="text",
@@ -210,7 +235,7 @@ def _extract_page(
             filename,
             page_number,
         )
-        return []
+        return _PageChunks([])
 
     has_any_native = bool(page.get_text().strip())
     source_type = "image+text" if has_any_native else "image"
@@ -269,7 +294,18 @@ def _build_chunks(
     ocr_used: bool,
     source_type: str,
 ) -> list[Chunk]:
-    return [
+    """Clean the page once, then split the cleaned text (ADR-0082).
+
+    The noise (letterhead, signature stamps, watermark) used to stay in the
+    chunks and decide where a page was split: 29 of the 32 pages split in
+    SMG-040 were long only because of it. The split, the BM25 and vector
+    indexes and the gate now all see the same cleaned text. A page that is only
+    noise gives no chunk; its raw text is kept in `raw_text`.
+    """
+    cleaned = strip_extraction_noise(text)
+    if not cleaned:
+        return _PageChunks([], raw_text=text)
+    return _PageChunks([
         Chunk(
             filename=filename,
             page_number=page_number,
@@ -281,8 +317,8 @@ def _build_chunks(
             ocr_used=ocr_used,
             source_type=source_type,
         )
-        for idx, (offset, segment) in enumerate(_split_page_text(text))
-    ]
+        for idx, (offset, segment) in enumerate(_split_page_text(cleaned))
+    ], raw_text=text)
 
 
 def _split_page_text(text: str) -> list[tuple[int, str]]:

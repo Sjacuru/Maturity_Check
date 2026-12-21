@@ -101,10 +101,11 @@ Maturity_Check/
 ├── main.py                  ← runtime entry point: GPU clients → configure → init_db → create_app
 ├── pyproject.toml, pytest.ini
 ├── docs/
-│   ├── adr/                 ← 81 ADRs, next 0082- (0074 genre filter + document index; 0075 IPMP nota;
+│   ├── adr/                 ← 82 ADRs, next 0083- (0074 genre filter + document index; 0075 IPMP nota;
 │   │                          0076 "não aplicável" for 45/46; 0077 narrative sections; 0078 re-evaluation
 │   │                          after gate overrides; 0079 the idea of the document; 0080 extraction provenance + PyMuPDF pin;
-│   │                          0081 page failures visible, OCR unavailability fatal)
+│   │                          0081 page failures visible, OCR unavailability fatal;
+│   │                          0082 clean the page before splitting and indexing)
 │   ├── dan/                 ← 2 Deferred Architecture Notes, both closed; next 0003-
 │   ├── prd/                 ← PRDs of Modules 1–7
 │   ├── prompts/             ← 01 grill-me, 02 to-PRD, 03 to-issues, 04 profile synthesis (no document),
@@ -114,7 +115,8 @@ Maturity_Check/
 ├── src/
 │   ├── ingestion/           ← Module 1: IPMP store (46 Ações), Rio Manual, acronyms, retrieval profiles,
 │   │                          dependency edges (ADR-0070), genre exemptions (ADR-0074)
-│   ├── extraction/          ← Module 2: Chunk, extract_document (word-count heuristic + OCR), noise.py
+│   ├── extraction/          ← Module 2: Chunk, extract_document (word-count heuristic + OCR, page cleaned
+│   │                          before the split, raw text to raw_pages), noise.py
 │   ├── retrieval/           ← Module 3: indexing, BM25 + vector fused by RRF (query/hybrid.py), document-
 │   │                          focused steps A/B, genre/ (classifier, segmentation, narrative sections, index, policy)
 │   ├── evaluation/          ← Module 4: select_evidence (genre filter, gate, ledger, expansion), evaluate,
@@ -123,7 +125,7 @@ Maturity_Check/
 │   └── assessment/          ← Module 5: AssessmentService, maturity (ADR-0075), re-evaluation (ADR-0078),
 │                              FastAPI app with 10 routes
 ├── frontend/                ← Module 7: Vue 3, built to frontend/dist and served by FastAPI
-├── tests/                   ← 53 test files; 1118 fast tests (`pytest -m "not slow"`)
+├── tests/                   ← 54 test files; 1121 fast tests (`pytest -m "not slow"`)
 ├── scripts/
 │   ├── diagnostics/         ← reproducibility.py (the battery harness) and the measurement scripts;
 │   │                          candidates_*.py are in-memory patches for --candidates/--apply
@@ -146,7 +148,7 @@ Maturity_Check/
 
 ---
 
-## Current State (2026-11-15)
+## Current State (2026-12-21)
 
 Modules 1–7 are complete. Every assessment evaluates all 46 Ações, and every measurement so far uses one
 case: SMG-040, stored in `data/app.db` as `040_101607_2024`; the harness uses `SMG-040_101607_2024`. The
@@ -154,6 +156,7 @@ scorer verification closed on 2026-10-16. The next phase is improving PDF extrac
 will supply. The full record is in `HISTORICO.md`; the 87th pass (2026-11-15) is its newest entry.
 
 **Production configuration.** Change it only on the user's decision.
+- **Extraction:** each page is cleaned of noise once, then split at 3,000 characters; chunks hold only cleaned text, the raw page text goes to `raw_pages` (ADR-0082).
 - **Retrieval:**
   - Steps A/B: document name match (Rio Manual, Ações 1–2 only).
   - Step C, per scored product: BM25 and vector fused by RRF (k=60), 20 per lane.
@@ -175,15 +178,15 @@ will supply. The full record is in `HISTORICO.md`; the 87th pass (2026-11-15) is
 
 **Constancy** is the number of Ações with the same points in at least 9 of 10 full processes, counting
 `sem evidência` as 0.
-- The baseline is C17 and C18, two cycles of the same configuration: 41 and 39 of 46. The Ações below 9 of 10 are the documented residue: 2, 3, 10, 23 and 37 in both cycles, plus 32 and 35 in C18.
+- The baseline is C19 (ADR-0082, the page cleaned before splitting and indexing): 44 of 46; below 9 of 10, Ações 10 and 37. Ação 32's false credit is constant (32b `_2` p.901) and recorded as residue; 10a reads DEBATÍVEL (user, 2026-12-21). C19 ran on a database where only the harness process was cleaned; BM25 statistics span every process, so in the stored state (both cleaned) 4 of 164 examined pools differ at their edge (22.2b, 23.4, 25d, 45): C19 does not cover Ações 22, 23, 25 and 45 exactly. The user kept C19 as the baseline with that caveat (2026-12-21: "Mantenha o C19 como linha de base").
+- C17 and C18 (41 and 39 of 46) were the baseline of the raw-chunk extraction; they are no longer comparable.
 - The user accepted the stability margin on 2026-10-16.
 - C18 measured the adopted state of 14a, 27a, 27b and 41a and passed its criterion (amendment to ADR-0079): 14 = 27 = 1 in 10/10, 41 = 1 in 9/10, no 3.
 - A ten-process battery takes about 2 h 55 min, about 17 min per process: C17 took 2 h 54 min, C18 2 h 53 min.
 
 **Stored case:**
-- 46 evaluations from the forced `/assess` of 2026-11-06, and a populated gate ledger.
-- No reviews: the 13 written during UI tests were deleted on 2026-11-15, at the user's request. The nota is 16/138 (11.6 %).
-- These evaluations predate the adoption of 14a, 27a, 27b and 41a (Ação 27 is stored as `sem evidência`). A new `/assess` would bring them up to date.
+- Re-extracted on 2026-12-21 (ADR-0082): both processes hold the 1,394 cleaned chunks of C19, byte for byte, and 1,397 raw pages; backup of the earlier state in `scratchpad/acc/c4_adocao/`.
+- 46 evaluations from the `/assess` of 2026-12-21 (11:19–11:40, 20.7 min, files reused, ledger kept per ADR-0067). No reviews. The nota is 20/138 (14.5 %), band alerta; 44 of 46 Ações at their C19 mode, the other two from the residue with values C19 produced (Ação 10 = 1, Ação 37 = 3). Evaluations name the model `Meme-GPT` when the scorer answered: the server's alias for gpt-oss, as in November.
 
 **Repository:** `main` is pushed to `origin/main` up to `2f5f2e6` (2026-11-25); later record edits of the 88th pass are uncommitted. The 24 commits from `e5e5fa1` on (now `e5898c4`) were rewritten before the push to drop two network addresses; `HISTORICO.md`, 88th pass, has the old to new hash map.
 
@@ -191,7 +194,7 @@ will supply. The full record is in `HISTORICO.md`; the 87th pass (2026-11-15) is
 - **GPU server, 2026-12-03:** Smart App Control is now off there (state 0, user-mode code integrity off, no block since). The model is off: the 8083 task last ran on 2026-11-25 19:41 and was stopped. Start it with the usual sequence when needed. `HISTORICO.md`, 88th and 89th passes.
 - Revoke the Groq key in the Groq console. Its line was removed from `.env` on 2026-11-15 without reading the value. `GROQ_SSL_VERIFY` stays there, read by nothing.
 - The C17 caveats: 41a reads the pre-publication justification; the 27a scorer names cost categories that no passage carries.
-- **Phase: improve PDF extraction (Module 2)**, before the second case document. Opened by the user on 2026-12-19 with candidate 2 of the Module 2 architecture review (ADR-0081); candidate 1 (ADR-0080) came first. Candidate 3 put the noise rules in named families (99th pass, same output byte for byte; the patterns are still Rio SMG's). Still open from that review: cleaning before splitting/indexing (changes chunks, needs a new baseline), on the user's word; measured on copies in the 100th pass (minimal version nearly inert; deep version changes 43 of 46 Ações' examined pools). The deep version ran as C19 on a copy (102nd pass): 44/46 constant (C18 39); A and B pass, C passes only under my reading of 10a (debatable, 1 → 0) and by its modal scope for 32b (the Ação 32 false credit, now constant); ALVO pages of the edital justification and the ETP left the lanes while points held. The readings and adoption (src/, re-extraction, new baseline) are the user's call.
+- **Phase: improve PDF extraction (Module 2)**, before the second case document. Opened by the user on 2026-12-19 with candidate 2 of the Module 2 architecture review (ADR-0081); candidate 1 (ADR-0080) came first. Candidate 3 put the noise rules in named families (99th pass, same output byte for byte; the patterns are still Rio SMG's). Still open from that review: cleaning before splitting/indexing (changes chunks, needs a new baseline), on the user's word; measured on copies in the 100th pass (minimal version nearly inert; deep version changes 43 of 46 Ações' examined pools). The deep version ran as C19 on a copy (102nd pass): 44/46 constant (C18 39); A and B pass, C passes only under my reading of 10a (debatable, 1 → 0) and by its modal scope for 32b (the Ação 32 false credit, now constant); ALVO pages of the edital justification and the ETP left the lanes while points held. Adopted by the user on 2026-12-21 with both readings confirmed (ADR-0082, 103rd pass): code in `src/`, both processes re-extracted; `/assess` done the same day.
 - A second case document, later.
 - Document dates in the document index, the precondition for any tempestividade test (later).
 - Deferred: the 25a retrieval gap, 1b/3a canonicity, rotation of the fallback password.

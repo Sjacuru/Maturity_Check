@@ -55,6 +55,21 @@ CREATE TABLE IF NOT EXISTS document_fingerprints (
 );
 """
 
+# Each page's text as extracted, before the noise was removed (ADR-0082). The
+# chunks carry only the cleaned text and the PDF is discarded (ADR-0028), so this
+# is where the signer, the date and the document number of a stamp stay for the
+# auditor. Nothing in retrieval or evaluation reads it: it is not in the FTS,
+# the vector index or the document index.
+_CREATE_RAW_PAGES = """
+CREATE TABLE IF NOT EXISTS raw_pages (
+    process_number  TEXT    NOT NULL,
+    filename        TEXT    NOT NULL,
+    page_number     INTEGER NOT NULL,
+    text            TEXT    NOT NULL,
+    PRIMARY KEY (process_number, filename, page_number)
+);
+"""
+
 
 def init_db(db_path: str | Path) -> None:
     con = sqlite3.connect(str(db_path))
@@ -63,6 +78,7 @@ def init_db(db_path: str | Path) -> None:
         con.execute(_CREATE_EVALUATION_RESULTS)
         con.execute(_CREATE_REVIEW_OUTCOMES)
         con.execute(_CREATE_DOCUMENT_FINGERPRINTS)
+        con.execute(_CREATE_RAW_PAGES)
         con.commit()
         _migrate_review_outcomes(con)
         _migrate_document_fingerprints(con)

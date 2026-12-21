@@ -11,6 +11,71 @@ scratchpad de sessões antigas e na maior parte não existem mais.
 
 ---
 
+**Session 2026-12-21 (103rd pass): candidate 4 (deep version) adopted: the page is cleaned before it is split and indexed (ADR-0082). Both stored processes re-extracted, same chunks as C19 byte for byte; 160 of 164 pools equal to the measurement, because BM25 statistics span processes; C19 kept as the baseline. Fresh `/assess`: nota 20/138, 44 of 46 Ações at their C19 mode.**
+
+- **The user:**
+  - *"Faça o commit e o push dos registros do C19"*. Before the commit, the 102nd entry's title was aligned with its body (rule C passes only under the 10a reading and the modal scope for 32b). Commit `9a7dbff`, pushed, no address or secret in the range.
+  - *"Verifique qual a próxima melhoria segundo Otimizar_codigo"*. In the Module 2 review, candidates 1–3 are done. Candidate 5's useful parts were already in (`import pymupdf`, the `unstructured` errata). Candidate 4 waited on the readings.
+  - *"Confirmo as leituras e aprovo a adoção da versão profunda"*: 10a DEBATÍVEL (Ação 10, 1 → 0) and the 32b credit recorded as residue.
+- **Criterion of done**, proposed and approved with the adoption:
+  1. code in `src/` with raw text kept for audit, plus ADR-0082;
+  2. re-extraction equal to the measured copy, byte for byte;
+  3. fast tests pass;
+  4. real database re-extracted and a new `/assess`;
+  5. records.
+
+  Out of scope: why ALVO pages leave the lanes, the second case, profile changes.
+- **Reference first** (`scratchpad/acc/c4_adocao/referencia.py`, outputs next to it):
+  - the C19 copy's 1,394 chunks were dumped (all fields, sha256 of the text);
+  - today's code re-extracts the stored 1,429 chunks from the three PDFs byte for byte, the 6 OCR pages included;
+  - today's code plus the measured deep variant gives the C19 copy byte for byte.
+- **Code:**
+  - `extraction/pdf.py`:
+    - `_build_chunks` cleans the page with `strip_extraction_noise` and splits the cleaned text; a page that is only noise gives no chunk (6 such pages, now in `empty_pages`);
+    - `ExtractedDocument.raw_pages` carries each page's text before cleaning, through a small `_PageChunks` list;
+    - `EXTRACTION_RULES_VERSION` is `2026-12-21.1`, and `extraction_version()` names `noise=` too.
+  - New table `raw_pages` (assessment schema). `service._process_file` writes it, replaced per file; `_force_delete` deletes it. Nothing in retrieval or evaluation reads it.
+  - The consumers' own strip calls were kept as C19 measured them; on the cleaned chunks they still change 3 (second chunks of split pages).
+  - The IPMP golden did not move.
+  - Tests: `tests/test_clean_before_split.py` (3), and the version test updated. 1,121 fast tests pass.
+- **Equivalence** (no GPU). With the new code, extracting the PDFs gives the 1,394 C19 chunks byte for byte. `reextrai.py` (disclosed helper: the forced `/assess` steps `_force_delete` + `_process_file`, without the route) re-extracted both processes on a copy, with the same result. The pool check with a stub gate that rejects everything (`pools.py`):
+  - C19 copy with today's code: 164/164;
+  - new copy (both processes cleaned): 160/164, with 645 questions against 644;
+  - new copy with `040_101607_2024` put back to its raw chunks: 164/164.
+
+  **Cause:** BM25 is FTS5's rank over the whole `chunks_fts` table, filtered by process afterwards. Its statistics count every process, and the C19 database was hybrid: only the harness process was cleaned.
+  - **The four pools that move, at their edge:**
+    - 22.2b: `_1` p.115 (insurance-guarantee clause) gives way to `_2` p.640 (financial-model table with insurance and risk percentages, WACC);
+    - 25d: `_2` p.189 (edital clarifications) gives way to `_1` p.116 (contract guarantees);
+    - 23.4: same pages, another order;
+    - 45: one page more, `_2` p.171 (edital introduction, released narrative section; not a record of the tender, a possible false credit).
+
+    Direction only: C19 does not cover Ações 22, 23, 25 and 45 exactly. ADR-0082 says so.
+- **Real database:**
+  - Backup first: `app_backup_antes_reextracao.db` and `lancedb_backup_antes/`, sha256 of the original `e0ba88235324ab82`.
+  - Dry run, then `--executar`.
+  - Both processes have 1,394 chunks equal to C19 byte for byte and 1,397 raw pages; fingerprints carry the new extraction version; FTS integrity checked.
+  - The 46 evaluations of 2026-11-06 were deleted by the forced path. There were no reviews. The gate ledger (554 rows) was kept, as ADR-0067 intends: unchanged cleaned text asks the same question.
+  - Pools on the real database equal the both-cleaned copy, question by question (645).
+- **GPU:** `gpu_livre.ps1` read LIVRE at the start. Before starting the model it read **EM_USO** (chrome, 431 MB VRAM, 4 %). Nothing was started: the `/assess` waits for the user's go-ahead. Runner ready: `scratchpad/acc/c4_adocao/assess.py` (uvicorn on 127.0.0.1:8000, POST without force, the files are reused by fingerprint) with `infra.py` (tunnel and GPU watch, alert only). Local ports 18083 and 8000 were free.
+- **Asked of the user then** (both answered below): the GPU go-ahead for the `/assess`, and the baseline.
+- **The user:** *"Mantenha o C19 como linha de base; GPU livre, rode o /assess"*. C19 stays the baseline, with Ações 22, 23, 25 and 45 not strictly comparable. The fresh `gpu_livre.ps1` read **EM_USO** (GeometryDash, 25 %, 607 MB VRAM): nothing started; the user was told.
+- **The user:** *"Derruba o GeometryDash e rode o /assess"*.
+  - **Game.** New `scratchpad/servidor/fecha_geometrydash.ps1` (only `GeometryDash` in session > 0; dry run by default). The dry run found pid 16568, and `-Executar` closed it; the GPU read LIVRE.
+  - **Model.** `sobe_8083.ps1` at 11:13:31 started llama-server pid 1768, and `para_8083.ps1` `$alvo` was set to 1768. `infra.py` (disclosed helper: tunnel plus GPU watch, alert only) was opened, and `/health` through the tunnel answered ok 11 of 11 times in 5 min.
+  - **Game reopened.** The watch saw GeometryDash reopened (pid 28740, 11:13:54); it was closed again, and the GPU read LIVRE.
+  - **The `/assess`.** `assess.py` POSTed 11:19:25 and got 200 after 20.7 min, for 46 Ações. The three PDFs were reused by fingerprint, with no drift warning.
+  - **Watch alerts.** RobloxPlayerBeta was open alongside the model from 11:29 to 11:39 (up to 1.2 GB VRAM), with no effect: parse_failed 0.
+  - **Shutdown.** Tunnel closed 11:40:21. `para_8083.ps1` left the task Ready and 8083 closed; 8082 was only read.
+- **Result** (stored case `040_101607_2024`):
+  - nota **20/138 (0.145)**, band alerta; the C19 median was 0.120, so +0.025 is inside the ±0.05 margin;
+  - **44 of 46 Ações at their C19 mode**; the other two are residue, with values C19 produced: Ação 10 = 1 (C19 4/10) and Ação 37 = 3 (C19 2/10);
+  - Ações 22, 23 and 25 = 1 and Ação 45 = 0, all at their C19 modes; the extra page of 45 did not credit;
+  - points on 1, 2, 4, 8, 9, 10, 14, 15, 22, 23, 25, 27, 32 and 41 = 1, and on 3 and 37 = 3;
+  - the 18 evaluations that called the scorer name the model `Meme-GPT`, the alias of the gpt-oss llama-server task (the 2026-11-06 evaluations carry the same); the other 28 are `sem evidência` and carry the client label.
+- **Cycle closed:** all five items of the criterion are done.
+- **Records:** ADR-0082; `CLAUDE.md` (structure, production configuration, constancy baseline, stored case, phase).
+
 **Session 2026-12-20 (102nd pass): C19 run on the copy (the deep version of candidate 4): 44/46 constant; rules A and B pass, C only under my reading of 10a and by its modal scope for 32b; the readings and adoption are the user's call. A first launch was interrupted at the user's request and rerun from the start.**
 
 - The user's messages, in order: *"Testa de 20 em 20 minutos pra ver se a GPU está disponível acabei de ligar."*; *"Aprovado ocriterio do C 19"* (recorded in `scratchpad/acc/criterio_ciclo19.txt` before any model call, criterion unchanged); *"GPU livre. Pode começar. Se o Roblox estiver aberto, pode derrubar."*; *"Derruba o Roblox e continue com o teste."*; mid-run, *"O jogo estava sendo aberto e tem uma rotina de outro projeto q pode Ester rodando em paralelo. O jogo não deve mais ser aberto, prossiga."*; then *"Vamos continuar de madrugada. Grava o excutado até aqui. Vou avisar quando retomar."*

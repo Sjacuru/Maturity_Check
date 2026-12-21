@@ -58,8 +58,10 @@ def test_extract_document_output_is_fixed_on_the_ipmp_pdf():
 
 
 def test_extraction_version_names_rules_library_and_ocr():
+    """The noise rules are named too: they decide the chunks' text (ADR-0082)."""
     v = extraction_version()
-    assert v.startswith(f"rules={EXTRACTION_RULES_VERSION};pymupdf={_PINNED};mupdf=")
+    assert v.startswith(f"rules={EXTRACTION_RULES_VERSION};noise={NOISE_RULES_VERSION};"
+                        f"pymupdf={_PINNED};mupdf=")
     assert re.search(r";tesseract=[^;]+;ocr_lang=por\+eng$", v)
     assert extraction_version() is v  # read once per process
 

@@ -29,7 +29,12 @@ from dataclasses import dataclass
 # The families only name the rules: every rule is always applied, in the order
 # of NOISE_RULES, which interleaves the families exactly as before.
 #
-# Bump NOISE_RULES_VERSION on any change to the rules below. The genre index
+# Since 2026-12-21 (ADR-0082) extraction cleans each page with these rules
+# before splitting it, so the stored chunks are already clean; the consumers
+# that strip again (evidence selection, genre) were kept as measured in C19.
+#
+# Bump NOISE_RULES_VERSION on any change to the rules below: it changes the
+# chunks, and extraction_version() names it. The genre index
 # reads the stripped text, so retrieval.genre.index records the noise version it
 # was built for and a test fails until GENRE_RULES_VERSION is bumped with it.
 # 2026-10-16.1: the signature stamps the stripper used to let through.
